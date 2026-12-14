@@ -47,6 +47,237 @@ def code_filiere(filiere: str) -> str:
     return code
 
 
+class StatutPatient(StrEnum):
+    """Statut d'un patient : un patient inactif reste consultable."""
+
+    ACTIF = "ACTIF"
+    INACTIF = "INACTIF"
+
+
+class CategoriePatient(StrEnum):
+    """Catégorie d'un patient : étudiant, ou membre du personnel (enseignant, vigile...)."""
+
+    ETUDIANT = "ETUDIANT"
+    PERSONNEL = "PERSONNEL"
+
+
+def _texte_facultatif(valeur: str | None) -> str | None:
+    """Retire les espaces autour d'un texte facultatif ; un texte vide devient None."""
+    if valeur is None:
+        return None
+    return valeur.strip() or None
+
+
+class Patient:
+    """Patient de l'infirmerie : étudiant ou membre du personnel de l'UIN.
+
+    Chaque champ est une propriété validée : la validation s'applique à la création comme à
+    chaque modification. Les règles entre champs sont contrôlées par ``verifier_coherence``.
+    """
+
+    def __init__(
+        self,
+        matricule: str,
+        nom: str,
+        prenom: str,
+        categorie: CategoriePatient,
+        filiere: str | None = None,
+        niveau: str | None = None,
+        fonction: str | None = None,
+        statut: StatutPatient = StatutPatient.ACTIF,
+        telephone: str | None = None,
+        contact_urgence: str | None = None,
+        informations: str | None = None,
+        id: int | None = None,
+    ) -> None:
+        """Crée un patient : chaque champ passe par sa propriété, puis la cohérence est vérifiée.
+
+        Raises:
+            DonneeInvalide: Si un champ est invalide ou si les champs sont incohérents.
+        """
+        self.matricule = matricule
+        self.nom = nom
+        self.prenom = prenom
+        self.categorie = categorie
+        self.filiere = filiere
+        self.niveau = niveau
+        self.fonction = fonction
+        self.statut = statut
+        self.telephone = telephone
+        self.contact_urgence = contact_urgence
+        self.informations = informations
+        self.id = id
+        self.verifier_coherence()
+
+    @property
+    def matricule(self) -> str:
+        """Matricule en majuscules : « INF-2304096 » ou « PER-2304011 »."""
+        return self._matricule
+
+    @matricule.setter
+    def matricule(self, valeur: str) -> None:
+        valeur = valeur.strip().upper()
+        if not re.fullmatch(MATRICULE_FORMAT, valeur):
+            raise DonneeInvalide(
+                "Matricule invalide : trois lettres, un tiret et sept chiffres (INF-2304096)."
+            )
+        self._matricule = valeur
+
+    @property
+    def nom(self) -> str:
+        """Nom de famille du patient."""
+        return self._nom
+
+    @nom.setter
+    def nom(self, valeur: str) -> None:
+        valeur = valeur.strip()
+        if not valeur or len(valeur) > NOM_LONGUEUR_MAX:
+            raise DonneeInvalide("Le nom est obligatoire (60 caractères au plus).")
+        self._nom = valeur
+
+    @property
+    def prenom(self) -> str:
+        """Prénom du patient."""
+        return self._prenom
+
+    @prenom.setter
+    def prenom(self, valeur: str) -> None:
+        valeur = valeur.strip()
+        if not valeur or len(valeur) > NOM_LONGUEUR_MAX:
+            raise DonneeInvalide("Le prénom est obligatoire (60 caractères au plus).")
+        self._prenom = valeur
+
+    @property
+    def categorie(self) -> CategoriePatient:
+        """Étudiant ou membre du personnel."""
+        return self._categorie
+
+    @categorie.setter
+    def categorie(self, valeur: CategoriePatient) -> None:
+        if not isinstance(valeur, CategoriePatient):
+            raise DonneeInvalide("Catégorie de patient inconnue.")
+        self._categorie = valeur
+
+    @property
+    def filiere(self) -> str | None:
+        """Filière d'un étudiant (« Informatique »), None pour le personnel."""
+        return self._filiere
+
+    @filiere.setter
+    def filiere(self, valeur: str | None) -> None:
+        valeur = _texte_facultatif(valeur)
+        if valeur is not None and len(valeur) > NOM_LONGUEUR_MAX:
+            raise DonneeInvalide("La filière ne doit pas dépasser 60 caractères.")
+        self._filiere = valeur
+
+    @property
+    def niveau(self) -> str | None:
+        """Niveau d'un étudiant (« L2 »), None pour le personnel."""
+        return self._niveau
+
+    @niveau.setter
+    def niveau(self, valeur: str | None) -> None:
+        valeur = _texte_facultatif(valeur)
+        if valeur is not None:
+            valeur = valeur.upper()
+            if valeur not in NIVEAUX:
+                raise DonneeInvalide(
+                    f"Niveau inconnu : {valeur}. Niveaux possibles : {', '.join(NIVEAUX)}."
+                )
+        self._niveau = valeur
+
+    @property
+    def fonction(self) -> str | None:
+        """Fonction d'un membre du personnel (« Vigile »), None pour un étudiant."""
+        return self._fonction
+
+    @fonction.setter
+    def fonction(self, valeur: str | None) -> None:
+        valeur = _texte_facultatif(valeur)
+        if valeur is not None and len(valeur) > NOM_LONGUEUR_MAX:
+            raise DonneeInvalide("La fonction ne doit pas dépasser 60 caractères.")
+        self._fonction = valeur
+
+    @property
+    def statut(self) -> StatutPatient:
+        """Actif ou inactif."""
+        return self._statut
+
+    @statut.setter
+    def statut(self, valeur: StatutPatient) -> None:
+        if not isinstance(valeur, StatutPatient):
+            raise DonneeInvalide("Statut de patient inconnu.")
+        self._statut = valeur
+
+    @property
+    def telephone(self) -> str | None:
+        """Numéro de téléphone, facultatif."""
+        return self._telephone
+
+    @telephone.setter
+    def telephone(self, valeur: str | None) -> None:
+        self._telephone = _texte_facultatif(valeur)
+
+    @property
+    def contact_urgence(self) -> str | None:
+        """Personne à prévenir en cas d'urgence, facultatif."""
+        return self._contact_urgence
+
+    @contact_urgence.setter
+    def contact_urgence(self, valeur: str | None) -> None:
+        self._contact_urgence = _texte_facultatif(valeur)
+
+    @property
+    def informations(self) -> str | None:
+        """Informations médicales utiles (allergies...), facultatif."""
+        return self._informations
+
+    @informations.setter
+    def informations(self, valeur: str | None) -> None:
+        self._informations = _texte_facultatif(valeur)
+
+    @property
+    def nom_complet(self) -> str:
+        """Prénom puis nom : « Amina Ibrahim »."""
+        return f"{self.prenom} {self.nom}"
+
+    @property
+    def rattachement(self) -> str:
+        """« Informatique L2 » pour un étudiant, « Vigile » pour le personnel."""
+        if self.categorie == CategoriePatient.PERSONNEL:
+            return self.fonction or ""
+        return f"{self.filiere} {self.niveau}"
+
+    def verifier_coherence(self) -> None:
+        """Vérifie les règles entre champs selon la catégorie du patient.
+
+        Un étudiant a une filière et un niveau, pas de fonction, et un matricule qui commence
+        par le code de sa filière. Un membre du personnel a une fonction, ni filière ni niveau,
+        et un matricule qui commence par PER-.
+
+        Raises:
+            DonneeInvalide: Si l'une de ces règles n'est pas respectée.
+        """
+        prefixe = self.matricule.split("-")[0]
+        if self.categorie == CategoriePatient.ETUDIANT:
+            if self.filiere is None or self.niveau is None:
+                raise DonneeInvalide("La filière et le niveau sont obligatoires pour un étudiant.")
+            if self.fonction is not None:
+                raise DonneeInvalide("Un étudiant n'a pas de fonction.")
+            code = code_filiere(self.filiere)
+            if prefixe != code:
+                raise DonneeInvalide(
+                    f"Le matricule d'un étudiant en {self.filiere} doit commencer par {code}-."
+                )
+            return
+        if self.fonction is None:
+            raise DonneeInvalide("La fonction est obligatoire pour un membre du personnel.")
+        if self.filiere is not None or self.niveau is not None:
+            raise DonneeInvalide("Un membre du personnel n'a ni filière ni niveau.")
+        if prefixe != PREFIXE_PERSONNEL:
+            raise DonneeInvalide("Le matricule d'un membre du personnel doit commencer par PER-.")
+
+
 # --- Personne B ---
 
 UNITES_DOSAGE: Final = ("mg", "g", "µg", "ml", "UI", "%")
