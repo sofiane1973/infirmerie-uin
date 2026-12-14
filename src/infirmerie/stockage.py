@@ -2,7 +2,8 @@
 
 import sqlite3
 from abc import ABC, abstractmethod
-from contextlib import AbstractContextManager
+from collections.abc import Iterator
+from contextlib import AbstractContextManager, contextmanager
 from pathlib import Path
 
 SCHEMA: tuple[str, ...] = ()
@@ -38,3 +39,14 @@ class DepotSqlite(DepotAbstrait):
     def fermer(self) -> None:
         """Ferme la connexion à la base."""
         self._cx.close()
+
+    @contextmanager
+    def transaction(self) -> Iterator[None]:
+        """Exécute le bloc en tout ou rien."""
+        self._cx.execute("BEGIN IMMEDIATE")
+        reussi = False
+        try:
+            yield
+            reussi = True
+        finally:
+            self._cx.execute("COMMIT" if reussi else "ROLLBACK")
