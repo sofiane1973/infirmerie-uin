@@ -1,11 +1,11 @@
 """Modèle de domaine de l'infirmerie : entités, objets valeur et règles de validation.
 
 Ce module n'importe ni ``sqlite3``, ni ``textual``, ni ``stockage``, ni ``services``.
-
 """
 
 import calendar
 import re
+import unicodedata
 from dataclasses import dataclass
 from datetime import date, datetime
 from enum import StrEnum
@@ -14,6 +14,38 @@ from typing import Final
 from infirmerie.erreurs import DonneeInvalide, QuantiteInvalide, StockInsuffisant
 
 # --- Personne A ---
+NIVEAUX: Final = ("L1", "L2", "L3", "M1", "M2")
+MATRICULE_FORMAT: Final = r"^[A-Z]{3}-\d{7}$"
+PREFIXE_PERSONNEL: Final = "PER"
+NOM_LONGUEUR_MAX: Final = 60
+
+
+def code_filiere(filiere: str) -> str:
+    """Renvoie le code de trois lettres d'une filière : « Économie » donne « ECO ».
+
+    Les accents, les espaces, les apostrophes et les chiffres sont ignorés.
+
+    Args:
+        filiere: Nom de la filière, par exemple « Informatique » ou « Génie civil ».
+
+    Returns:
+        Les trois premières lettres, sans accents et en majuscules.
+
+    Raises:
+        DonneeInvalide: Si la filière a moins de trois lettres ou si son code est PER,
+            réservé au personnel.
+    """
+    texte = unicodedata.normalize("NFD", filiere)
+    lettres = [c for c in texte if c.isalpha() and not unicodedata.combining(c)]
+    if len(lettres) < 3:
+        raise DonneeInvalide("La filière doit contenir au moins trois lettres.")
+    code = "".join(lettres[:3]).upper()
+    if code == PREFIXE_PERSONNEL:
+        raise DonneeInvalide(
+            "Le code PER est réservé au personnel : choisissez un autre nom de filière."
+        )
+    return code
+
 
 # --- Personne B ---
 
