@@ -16,6 +16,14 @@ class DepotAbstrait(ABC):
     def transaction(self) -> AbstractContextManager[None]:
         """Ouvre une transaction : tout est enregistré, ou rien."""
 
+    @abstractmethod
+    def creer_schema(self) -> None:
+        """Crée les tables si elles n'existent pas encore."""
+
+    @abstractmethod
+    def fermer(self) -> None:
+        """Ferme la connexion à la base."""
+
 
 class DepotSqlite(DepotAbstrait):
     """Stockage dans une base SQLite."""
