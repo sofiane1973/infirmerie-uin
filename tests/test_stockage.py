@@ -1,5 +1,7 @@
 """Tests du stockage SQLite."""
 
+from pathlib import Path
+
 import pytest
 
 from infirmerie.stockage import DepotSqlite
@@ -34,3 +36,17 @@ def test_transaction_annulee_en_cas_d_erreur(depot: DepotSqlite) -> None:
         raise ValueError("échec volontaire")
     ligne = depot._cx.execute("SELECT COUNT(*) FROM essai").fetchone()
     assert ligne[0] == 0
+
+
+def test_creer_schema_deux_fois_sans_erreur(depot: DepotSqlite) -> None:
+    """Créer le schéma une seconde fois ne lève aucune erreur."""
+    depot.creer_schema()
+    assert depot._cx.execute("PRAGMA user_version").fetchone()[0] == 1
+
+
+def test_base_creee_sur_le_disque(tmp_path: Path) -> None:
+    """Ouvrir un dépôt sur un fichier absent crée ce fichier."""
+    chemin = tmp_path / "neuve.db"
+    depot = DepotSqlite(chemin)
+    depot.fermer()
+    assert chemin.exists()

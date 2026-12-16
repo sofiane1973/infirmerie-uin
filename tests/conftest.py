@@ -19,7 +19,7 @@ def horloge() -> HorlogeFixe:
 @pytest.fixture
 def depot(tmp_path: Path) -> Iterator[DepotSqlite]:
     """Base SQLite temporaire avec son schéma, fermée après le test."""
-    depot = DepotSqlite(tmp_path / "infirmerie.db")
+    depot = DepotSqlite(tmp_path / "test.db")
     depot.creer_schema()
     yield depot
     depot.fermer()
