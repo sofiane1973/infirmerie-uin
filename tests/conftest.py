@@ -23,3 +23,8 @@ def depot(tmp_path: Path) -> Iterator[DepotSqlite]:
     depot.creer_schema()
     yield depot
     depot.fermer()
+
+
+# --- Personne A ---
+
+# --- Personne B ---

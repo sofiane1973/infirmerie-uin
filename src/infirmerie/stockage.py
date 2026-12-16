@@ -5,8 +5,12 @@ from abc import ABC, abstractmethod
 from collections.abc import Iterator
 from contextlib import AbstractContextManager, contextmanager
 from pathlib import Path
+from typing import Final
 
-SCHEMA: tuple[str, ...] = ()
+SCHEMA: Final[tuple[str, ...]] = (
+    # --- Personne A ---
+    # --- Personne B ---
+)
 
 
 class DepotAbstrait(ABC):
@@ -23,6 +27,10 @@ class DepotAbstrait(ABC):
     @abstractmethod
     def fermer(self) -> None:
         """Ferme la connexion à la base."""
+
+    # --- Personne A ---
+
+    # --- Personne B ---
 
 
 class DepotSqlite(DepotAbstrait):
@@ -58,3 +66,7 @@ class DepotSqlite(DepotAbstrait):
             reussi = True
         finally:
             self._cx.execute("COMMIT" if reussi else "ROLLBACK")
+
+    # --- Personne A ---
+
+    # --- Personne B ---
