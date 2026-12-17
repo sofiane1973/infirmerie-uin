@@ -4,12 +4,17 @@ Chaque service reçoit un ``DepotAbstrait`` et une ``Horloge`` ; aucun n'importe
 
 """
 
-from infirmerie.erreurs import DonneeInvalide, Introuvable, QuantiteInvalide
+import math
+from dataclasses import dataclass
+from typing import Final
+
+from infirmerie.erreurs import DonneeInvalide, Introuvable, PatientInconnu, QuantiteInvalide
 from infirmerie.horloge import Horloge
 from infirmerie.modeles import (
     Lot,
     Medicament,
     MouvementStock,
+    Patient,
     TypeMouvement,
     lire_peremption,
     stock_disponible,
@@ -18,6 +23,117 @@ from infirmerie.modeles import (
 from infirmerie.stockage import DepotAbstrait
 
 # --- Personne A ---
+PAR_PAGE_DEFAUT: Final = 20
+_PATIENT_INCONNU: Final = "Patient inconnu : enregistrez-le d'abord."
+
+
+@dataclass(frozen=True)
+class PagePatients:
+    """Une page de résultats de recherche de patients.
+
+    Attributes:
+        patients: Les patients de cette page.
+        total: Nombre de patients trouvés, toutes pages confondues.
+        page: Numéro de la page, à partir de 1.
+        par_page: Nombre maximal de patients par page.
+    """
+
+    patients: list[Patient]
+    total: int
+    page: int
+    par_page: int
+
+    @property
+    def nb_pages(self) -> int:
+        """Nombre de pages : au moins une, même sans résultat."""
+        return max(1, math.ceil(self.total / self.par_page))
+
+
+class PatientService:
+    """Enregistrement, modification, consultation et recherche des patients."""
+
+    def __init__(self, depot: DepotAbstrait, horloge: Horloge) -> None:
+        """Garde le dépôt et l'horloge.
+
+        Args:
+            depot: Stockage des données.
+            horloge: Source de la date et de l'heure.
+        """
+        self._depot = depot
+        self._horloge = horloge
+
+    def ajouter(self, patient: Patient) -> Patient:
+        """Enregistre un nouveau patient.
+
+        Args:
+            patient: Patient à enregistrer, encore sans id.
+
+        Returns:
+            Le même patient, complété de son id.
+
+        Raises:
+            DonneeInvalide: Si le matricule est déjà utilisé ou si les champs sont incohérents.
+        """
+        with self._depot.transaction():
+            if self._depot.trouver_patient_par_matricule(patient.matricule) is not None:
+                raise DonneeInvalide(f"Le matricule {patient.matricule} est déjà utilisé.")
+            patient.verifier_coherence()
+            return self._depot.ajouter_patient(patient)
+
+    def modifier(self, patient: Patient) -> None:
+        """Enregistre les nouvelles valeurs d'un patient existant.
+
+        Args:
+            patient: Patient modifié, avec son id.
+
+        Raises:
+            PatientInconnu: Si le patient n'a pas d'id ou si son id n'existe pas.
+            DonneeInvalide: Si le matricule appartient à un autre patient ou si les champs sont
+                incohérents.
+        """
+        with self._depot.transaction():
+            if patient.id is None or self._depot.trouver_patient(patient.id) is None:
+                raise PatientInconnu(_PATIENT_INCONNU)
+            autre = self._depot.trouver_patient_par_matricule(patient.matricule)
+            if autre is not None and autre.id != patient.id:
+                raise DonneeInvalide(f"Le matricule {patient.matricule} est déjà utilisé.")
+            patient.verifier_coherence()
+            self._depot.modifier_patient(patient)
+
+    def consulter(self, patient_id: int) -> Patient:
+        """Renvoie le patient qui porte cet id.
+
+        Raises:
+            PatientInconnu: Si aucun patient ne porte cet id.
+        """
+        patient = self._depot.trouver_patient(patient_id)
+        if patient is None:
+            raise PatientInconnu(_PATIENT_INCONNU)
+        return patient
+
+    def rechercher(
+        self, texte: str = "", page: int = 1, par_page: int = PAR_PAGE_DEFAUT
+    ) -> PagePatients:
+        """Cherche les patients dont le matricule, le nom ou le prénom contient le texte.
+
+        Args:
+            texte: Morceau de matricule, de nom ou de prénom ; vide, il trouve tout le monde.
+            page: Numéro de la page voulue ; un numéro inférieur à 1 donne la page 1.
+            par_page: Nombre maximal de patients par page.
+
+        Returns:
+            La page demandée, avec le nombre total de patients trouvés.
+
+        Raises:
+            DonneeInvalide: Si ``par_page`` est inférieur à 1.
+        """
+        if par_page < 1:
+            raise DonneeInvalide("Le nombre de patients par page doit être au moins 1.")
+        texte = texte.strip()
+        page = max(1, page)
+        patients = self._depot.rechercher_patients(texte, par_page, (page - 1) * par_page)
+        return PagePatients(patients, self._depot.compter_patients(texte), page, par_page)
+
 
 # --- Personne B ---
 

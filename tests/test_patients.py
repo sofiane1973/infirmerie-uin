@@ -3,7 +3,9 @@
 import pytest
 
 from infirmerie.erreurs import DonneeInvalide, PatientInconnu
+from infirmerie.horloge import HorlogeFixe
 from infirmerie.modeles import CategoriePatient, Patient, code_filiere
+from infirmerie.services import PatientService
 from infirmerie.stockage import DepotSqlite
 
 
@@ -207,3 +209,79 @@ def test_modifier_patient_inexistant(depot: DepotSqlite) -> None:
 
     with pytest.raises(PatientInconnu):
         depot.modifier_patient(patient)
+
+
+@pytest.fixture
+def service(depot: DepotSqlite, horloge: HorlogeFixe) -> PatientService:
+    """Service des patients sur la base temporaire."""
+    return PatientService(depot, horloge)
+
+
+def test_matricule_en_double_refuse(service: PatientService) -> None:
+    """Enregistrer deux fois INF-2304096 est refusé : un seul patient reste en base."""
+    service.ajouter(_amina())
+
+    with pytest.raises(DonneeInvalide, match="INF-2304096 est déjà utilisé"):
+        service.ajouter(_amina())
+
+    assert service.rechercher().total == 1
+
+
+def test_modification_enregistree(service: PatientService) -> None:
+    """Amina passe de L2 à L3 : la base renvoie L3."""
+    amina = service.ajouter(_amina())
+    assert amina.id is not None
+
+    amina.niveau = "L3"
+    service.modifier(amina)
+
+    assert service.consulter(amina.id).niveau == "L3"
+
+
+def test_matricule_deja_pris_a_la_modification(service: PatientService) -> None:
+    """Donner à un patient le matricule d'un autre est refusé, et rien ne change en base."""
+    service.ajouter(_amina())
+    issa = service.ajouter(
+        Patient(
+            "INF-2304097",
+            "Moussa",
+            "Issa",
+            CategoriePatient.ETUDIANT,
+            filiere="Informatique",
+            niveau="L1",
+        )
+    )
+    assert issa.id is not None
+
+    issa.matricule = "INF-2304096"
+    with pytest.raises(DonneeInvalide, match="déjà utilisé"):
+        service.modifier(issa)
+
+    assert service.consulter(issa.id).matricule == "INF-2304097"
+
+
+def test_consulter_patient_inconnu(service: PatientService) -> None:
+    """Consulter un id qui n'existe pas lève PatientInconnu."""
+    with pytest.raises(PatientInconnu, match="enregistrez-le d'abord"):
+        service.consulter(999)
+
+
+def test_rechercher_renvoie_une_page(service: PatientService) -> None:
+    """25 patients, 20 par page : la page 2 contient les 5 derniers."""
+    for i in range(25):
+        service.ajouter(
+            Patient(
+                f"INF-{2304100 + i}",
+                f"Patient{i:02d}",
+                "Test",
+                CategoriePatient.ETUDIANT,
+                filiere="Informatique",
+                niveau="L1",
+            )
+        )
+
+    page = service.rechercher(page=2)
+
+    assert len(page.patients) == 5
+    assert page.total == 25
+    assert page.nb_pages == 2
