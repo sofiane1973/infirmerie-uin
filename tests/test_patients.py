@@ -1,9 +1,29 @@
-"""Tests des patients : code de filière, matricule et modèle Patient."""
+"""Tests des patients : code de filière, matricule, modèle Patient et dépôt."""
 
 import pytest
 
-from infirmerie.erreurs import DonneeInvalide
+from infirmerie.erreurs import DonneeInvalide, PatientInconnu
 from infirmerie.modeles import CategoriePatient, Patient, code_filiere
+from infirmerie.stockage import DepotSqlite
+
+
+def _amina() -> Patient:
+    """Étudiante en Informatique, niveau L2, avec téléphone et allergie."""
+    return Patient(
+        "INF-2304096",
+        "Ibrahim",
+        "Amina",
+        CategoriePatient.ETUDIANT,
+        filiere="Informatique",
+        niveau="L2",
+        telephone="90 12 34 56",
+        informations="Allergie à la pénicilline",
+    )
+
+
+def _hamani() -> Patient:
+    """Vigile, sans téléphone ni contact d'urgence."""
+    return Patient("PER-2304011", "Garba", "Hamani", CategoriePatient.PERSONNEL, fonction="Vigile")
 
 
 @pytest.mark.parametrize(
@@ -155,3 +175,35 @@ def test_nom_vide_refuse() -> None:
             filiere="Informatique",
             niveau="L2",
         )
+
+
+@pytest.mark.parametrize("patient", [_amina(), _hamani()], ids=["etudiant", "personnel"])
+def test_patient_relu_a_l_identique(depot: DepotSqlite, patient: Patient) -> None:
+    """Un patient enregistré puis relu a les mêmes valeurs, None compris."""
+    depot.ajouter_patient(patient)
+    assert patient.id is not None
+
+    relu = depot.trouver_patient(patient.id)
+
+    assert relu is not None
+    assert vars(relu) == vars(patient)
+
+
+def test_recherche_par_nom_partiel(depot: DepotSqlite) -> None:
+    """« ami » et « 2304096 » trouvent Amina ; un texte vide trouve tout le monde."""
+    depot.ajouter_patient(_amina())
+    depot.ajouter_patient(_hamani())
+
+    assert [p.prenom for p in depot.rechercher_patients("ami", 20, 0)] == ["Amina"]
+    assert [p.prenom for p in depot.rechercher_patients("2304096", 20, 0)] == ["Amina"]
+    assert depot.compter_patients("ami") == 1
+    assert depot.compter_patients("") == 2
+
+
+def test_modifier_patient_inexistant(depot: DepotSqlite) -> None:
+    """Modifier un patient dont l'id n'existe pas lève PatientInconnu."""
+    patient = _amina()
+    patient.id = 999
+
+    with pytest.raises(PatientInconnu):
+        depot.modifier_patient(patient)
