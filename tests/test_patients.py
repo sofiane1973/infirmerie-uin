@@ -9,25 +9,6 @@ from infirmerie.services import PatientService
 from infirmerie.stockage import DepotSqlite
 
 
-def _amina() -> Patient:
-    """Étudiante en Informatique, niveau L2, avec téléphone et allergie."""
-    return Patient(
-        "INF-2304096",
-        "Ibrahim",
-        "Amina",
-        CategoriePatient.ETUDIANT,
-        filiere="Informatique",
-        niveau="L2",
-        telephone="90 12 34 56",
-        informations="Allergie à la pénicilline",
-    )
-
-
-def _hamani() -> Patient:
-    """Vigile, sans téléphone ni contact d'urgence."""
-    return Patient("PER-2304011", "Garba", "Hamani", CategoriePatient.PERSONNEL, fonction="Vigile")
-
-
 @pytest.mark.parametrize(
     ("filiere", "code"),
     [("Informatique", "INF"), ("Économie", "ECO"), ("Génie civil", "GEN")],
@@ -179,7 +160,30 @@ def test_nom_vide_refuse() -> None:
         )
 
 
-@pytest.mark.parametrize("patient", [_amina(), _hamani()], ids=["etudiant", "personnel"])
+@pytest.mark.parametrize(
+    "patient",
+    [
+        Patient(
+            "INF-2304096",
+            "Ibrahim",
+            "Amina",
+            CategoriePatient.ETUDIANT,
+            filiere="Informatique",
+            niveau="L2",
+            telephone="90 12 34 56",
+            informations="Allergie à la pénicilline",
+        ),
+        Patient(
+            "PER-2304011",
+            "Garba",
+            "Hamani",
+            CategoriePatient.PERSONNEL,
+            fonction="Vigile",
+            contact_urgence="Fati Garba, 96 11 22 33",
+        ),
+    ],
+    ids=["etudiant", "personnel"],
+)
 def test_patient_relu_a_l_identique(depot: DepotSqlite, patient: Patient) -> None:
     """Un patient enregistré puis relu a les mêmes valeurs, None compris."""
     depot.ajouter_patient(patient)
@@ -191,24 +195,21 @@ def test_patient_relu_a_l_identique(depot: DepotSqlite, patient: Patient) -> Non
     assert vars(relu) == vars(patient)
 
 
+@pytest.mark.usefixtures("patient_amina", "patient_personnel")
 def test_recherche_par_nom_partiel(depot: DepotSqlite) -> None:
     """« ami » et « 2304096 » trouvent Amina ; un texte vide trouve tout le monde."""
-    depot.ajouter_patient(_amina())
-    depot.ajouter_patient(_hamani())
-
     assert [p.prenom for p in depot.rechercher_patients("ami", 20, 0)] == ["Amina"]
     assert [p.prenom for p in depot.rechercher_patients("2304096", 20, 0)] == ["Amina"]
     assert depot.compter_patients("ami") == 1
     assert depot.compter_patients("") == 2
 
 
-def test_modifier_patient_inexistant(depot: DepotSqlite) -> None:
+def test_modifier_patient_inexistant(depot: DepotSqlite, patient_amina: Patient) -> None:
     """Modifier un patient dont l'id n'existe pas lève PatientInconnu."""
-    patient = _amina()
-    patient.id = 999
+    patient_amina.id = 999
 
     with pytest.raises(PatientInconnu):
-        depot.modifier_patient(patient)
+        depot.modifier_patient(patient_amina)
 
 
 @pytest.fixture
@@ -217,30 +218,37 @@ def service(depot: DepotSqlite, horloge: HorlogeFixe) -> PatientService:
     return PatientService(depot, horloge)
 
 
+@pytest.mark.usefixtures("patient_amina")
 def test_matricule_en_double_refuse(service: PatientService) -> None:
-    """Enregistrer deux fois INF-2304096 est refusé : un seul patient reste en base."""
-    service.ajouter(_amina())
+    """Un second patient avec le matricule d'Amina est refusé : un seul patient reste en base."""
+    issa = Patient(
+        "INF-2304096",
+        "Moussa",
+        "Issa",
+        CategoriePatient.ETUDIANT,
+        filiere="Informatique",
+        niveau="L1",
+    )
 
     with pytest.raises(DonneeInvalide, match="INF-2304096 est déjà utilisé"):
-        service.ajouter(_amina())
+        service.ajouter(issa)
 
     assert service.rechercher().total == 1
 
 
-def test_modification_enregistree(service: PatientService) -> None:
+def test_modification_enregistree(service: PatientService, patient_amina: Patient) -> None:
     """Amina passe de L2 à L3 : la base renvoie L3."""
-    amina = service.ajouter(_amina())
-    assert amina.id is not None
+    assert patient_amina.id is not None
 
-    amina.niveau = "L3"
-    service.modifier(amina)
+    patient_amina.niveau = "L3"
+    service.modifier(patient_amina)
 
-    assert service.consulter(amina.id).niveau == "L3"
+    assert service.consulter(patient_amina.id).niveau == "L3"
 
 
+@pytest.mark.usefixtures("patient_amina")
 def test_matricule_deja_pris_a_la_modification(service: PatientService) -> None:
     """Donner à un patient le matricule d'un autre est refusé, et rien ne change en base."""
-    service.ajouter(_amina())
     issa = service.ajouter(
         Patient(
             "INF-2304097",
