@@ -1,11 +1,22 @@
 """Tests des médicaments, des lots et des mouvements de stock."""
 
-from datetime import date
+from datetime import date, datetime
 
 import pytest
 
 from infirmerie.erreurs import DonneeInvalide, QuantiteInvalide, StockInsuffisant
-from infirmerie.modeles import Conditionnement, Dosage, EtatLot, Lot, Medicament
+from infirmerie.modeles import (
+    Conditionnement,
+    Dosage,
+    EtatLot,
+    Lot,
+    Medicament,
+    MouvementStock,
+    TypeMouvement,
+    lire_peremption,
+    stock_disponible,
+    stock_total,
+)
 
 
 def test_libelle_du_dosage() -> None:
@@ -111,3 +122,41 @@ def test_prelever_zero_refuse() -> None:
     """Prélever zéro est refusé."""
     with pytest.raises(QuantiteInvalide):
         _lot().prelever(0)
+
+
+def test_lire_peremption() -> None:
+    """Une péremption MM/AAAA donne le dernier jour du mois, bissextile compris."""
+    assert lire_peremption("04/2027") == date(2027, 4, 30)
+    assert lire_peremption("02/2028") == date(2028, 2, 29)
+
+
+@pytest.mark.parametrize("texte", ["13/2027", "4/2027", "04-2027", "", "avril 2027"])
+def test_lire_peremption_invalide(texte: str) -> None:
+    """Un texte qui n'a pas la forme MM/AAAA est refusé."""
+    with pytest.raises(DonneeInvalide):
+        lire_peremption(texte)
+
+
+def test_stock_disponible_et_total() -> None:
+    """Un lot périmé compte dans le total, pas dans le stock disponible."""
+    lots = [
+        _lot(numero_lot="L-1", quantite_initiale=10, date_peremption=date(2026, 11, 25)),
+        _lot(numero_lot="L-2", quantite_initiale=78),
+        _lot(numero_lot="L-3", quantite_initiale=40),
+    ]
+    assert stock_disponible(lots, date(2026, 11, 26)) == 118
+    assert stock_total(lots) == 128
+
+
+def test_mouvement_incoherent_refuse() -> None:
+    """Un mouvement dont avant + quantité ne donne pas après est refusé."""
+    with pytest.raises(QuantiteInvalide):
+        MouvementStock(
+            lot_id=1,
+            type_mouvement=TypeMouvement.DELIVRANCE,
+            quantite=-5,
+            quantite_avant=40,
+            quantite_apres=30,
+            horodatage=datetime(2026, 11, 26, 10, 0),
+            agent="Infirmier",
+        )

@@ -4,8 +4,10 @@ Ce module n'importe ni ``sqlite3``, ni ``textual``, ni ``stockage``, ni ``servic
 
 """
 
+import calendar
+import re
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from enum import StrEnum
 from typing import Final
 
@@ -245,3 +247,63 @@ class Lot:
                 f"Stock insuffisant : {self.quantite_restante} disponibles, {quantite} demandés."
             )
         self.quantite_restante -= quantite
+
+
+def fin_de_mois(mois: int, annee: int) -> date:
+    """Renvoie le dernier jour d'un mois : (2, 2028) donne le 29 février 2028."""
+    return date(annee, mois, calendar.monthrange(annee, mois)[1])
+
+
+def lire_peremption(texte: str) -> date:
+    """Convertit une péremption « MM/AAAA » en date du dernier jour du mois.
+
+    Args:
+        texte: Péremption saisie, par exemple « 04/2027 ».
+
+    Returns:
+        Le dernier jour du mois : « 04/2027 » donne le 30 avril 2027.
+
+    Raises:
+        DonneeInvalide: Si le texte n'a pas la forme MM/AAAA ou si le mois n'existe pas.
+    """
+    correspondance = re.fullmatch(r"(\d{2})/(\d{4})", texte.strip())
+    if correspondance is None or not 1 <= int(correspondance.group(1)) <= 12:
+        raise DonneeInvalide("Péremption invalide : utilisez le format MM/AAAA.")
+    return fin_de_mois(int(correspondance.group(1)), int(correspondance.group(2)))
+
+
+def stock_disponible(lots: list[Lot], aujourd_hui: date) -> int:
+    """Somme des quantités restantes des lots délivrables."""
+    return sum(lot.quantite_restante for lot in lots if lot.est_delivrable(aujourd_hui))
+
+
+def stock_total(lots: list[Lot]) -> int:
+    """Somme des quantités restantes de tous les lots, périmés compris."""
+    return sum(lot.quantite_restante for lot in lots)
+
+
+@dataclass(frozen=True)
+class MouvementStock:
+    """Trace d'une entrée ou d'une sortie de stock (RG12)."""
+
+    lot_id: int
+    type_mouvement: TypeMouvement
+    quantite: int  # signée : négative pour une sortie
+    quantite_avant: int
+    quantite_apres: int
+    horodatage: datetime
+    agent: str
+    reference: str | None = None  # « REC-3 », « DEL-12 »
+    motif: str | None = None
+    id: int | None = None
+
+    def __post_init__(self) -> None:
+        """Vérifie la cohérence des quantités.
+
+        Raises:
+            QuantiteInvalide: Si la quantité est nulle ou si avant + quantité ne donne pas après.
+        """
+        if self.quantite == 0:
+            raise QuantiteInvalide("Un mouvement de stock ne peut pas être nul.")
+        if self.quantite_avant + self.quantite != self.quantite_apres:
+            raise QuantiteInvalide("Mouvement incohérent : avant + quantité doit donner après.")
