@@ -4,7 +4,12 @@ from datetime import date, datetime
 
 import pytest
 
-from infirmerie.erreurs import DonneeInvalide, QuantiteInvalide, StockInsuffisant
+from infirmerie.erreurs import (
+    DonneeInvalide,
+    Introuvable,
+    QuantiteInvalide,
+    StockInsuffisant,
+)
 from infirmerie.modeles import (
     Conditionnement,
     Dosage,
@@ -17,6 +22,7 @@ from infirmerie.modeles import (
     stock_disponible,
     stock_total,
 )
+from infirmerie.stockage import DepotSqlite
 
 
 def test_libelle_du_dosage() -> None:
@@ -160,3 +166,44 @@ def test_mouvement_incoherent_refuse() -> None:
             horodatage=datetime(2026, 11, 26, 10, 0),
             agent="Infirmier",
         )
+
+
+def _paracetamol() -> Medicament:
+    """Fabrique un paracétamol 500 mg en plaquettes de 10."""
+    return Medicament(
+        "Paracétamol",
+        "comprimé",
+        Dosage(500, "mg"),
+        "comprimé",
+        seuil_minimal=20,
+        conditionnement=Conditionnement("plaquette", 10),
+    )
+
+
+def test_ajouter_et_trouver_medicament(depot: DepotSqlite) -> None:
+    """Un médicament enregistré reçoit un id et se relit à l'identique."""
+    medicament = depot.ajouter_medicament(_paracetamol())
+    assert medicament.id is not None
+    relu = depot.trouver_medicament(medicament.id)
+    assert relu is not None
+    assert relu.libelle == "Paracétamol 500 mg"
+    assert relu.conditionnement == Conditionnement("plaquette", 10)
+
+
+def test_trouver_medicament_absent(depot: DepotSqlite) -> None:
+    """Un identifiant inconnu donne None."""
+    assert depot.trouver_medicament(99) is None
+
+
+def test_rechercher_medicaments(depot: DepotSqlite) -> None:
+    """La recherche « para » ne trouve que le paracétamol."""
+    depot.ajouter_medicament(_paracetamol())
+    depot.ajouter_medicament(Medicament("Ibuprofène", "comprimé", Dosage(400, "mg"), "comprimé"))
+    assert [m.nom for m in depot.rechercher_medicaments("para")] == ["Paracétamol"]
+
+
+def test_modifier_medicament_inconnu(depot: DepotSqlite) -> None:
+    """Modifier un médicament qui n'existe pas lève Introuvable."""
+    inconnu = Medicament("Aspirine", "comprimé", Dosage(500, "mg"), "comprimé", id=99)
+    with pytest.raises(Introuvable):
+        depot.modifier_medicament(inconnu)
