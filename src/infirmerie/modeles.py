@@ -5,10 +5,11 @@ Ce module n'importe ni ``sqlite3``, ni ``textual``, ni ``stockage``, ni ``servic
 """
 
 from dataclasses import dataclass
+from datetime import date
 from enum import StrEnum
 from typing import Final
 
-from infirmerie.erreurs import DonneeInvalide
+from infirmerie.erreurs import DonneeInvalide, QuantiteInvalide, StockInsuffisant
 
 # --- Personne A ---
 
@@ -165,3 +166,82 @@ class Medicament:
     def libelle(self) -> str:
         """Texte affiché : « Paracétamol 500 mg »."""
         return f"{self.nom} {self.dosage.libelle}"
+
+
+class Lot:
+    """Lot de médicament reçu : quantité, péremption et état."""
+
+    def __init__(
+        self,
+        medicament_id: int,
+        numero_lot: str,
+        quantite_initiale: int,
+        date_reception: date,
+        date_peremption: date,
+        quantite_restante: int | None = None,
+        etat: EtatLot = EtatLot.AVAILABLE,
+        id: int | None = None,
+    ) -> None:
+        """Crée un lot en validant le numéro et les quantités."""
+        numero_lot = numero_lot.strip()
+        if not numero_lot:
+            raise DonneeInvalide("Le numéro de lot est obligatoire.")
+        if quantite_initiale <= 0:
+            raise QuantiteInvalide("La quantité doit être un entier positif.")
+        self.medicament_id = medicament_id
+        self.numero_lot = numero_lot
+        self.quantite_initiale = quantite_initiale
+        self.date_reception = date_reception
+        self.date_peremption = date_peremption
+        self.quantite_restante = (
+            quantite_initiale if quantite_restante is None else quantite_restante
+        )
+        self.etat = etat
+        self.id = id
+
+    @property
+    def quantite_restante(self) -> int:
+        """Quantité encore disponible dans le lot."""
+        return self._quantite_restante
+
+    @quantite_restante.setter
+    def quantite_restante(self, valeur: int) -> None:
+        if not 0 <= valeur <= self.quantite_initiale:
+            raise QuantiteInvalide(
+                f"La quantité restante doit être comprise entre 0 et {self.quantite_initiale}."
+            )
+        self._quantite_restante = valeur
+
+    def est_perime(self, aujourd_hui: date) -> bool:
+        """Dit si le lot est périmé : le jour même de la péremption, il ne l'est pas."""
+        return self.date_peremption < aujourd_hui
+
+    def est_delivrable(self, aujourd_hui: date) -> bool:
+        """Dit si le lot peut être délivré : disponible, non périmé et non vide."""
+        return (
+            self.etat == EtatLot.AVAILABLE
+            and not self.est_perime(aujourd_hui)
+            and self.quantite_restante > 0
+        )
+
+    def jours_avant_peremption(self, aujourd_hui: date) -> int:
+        """Nombre de jours avant la péremption, négatif si la date est passée."""
+        return (self.date_peremption - aujourd_hui).days
+
+    def prelever(self, quantite: int) -> None:
+        """Retire une quantité du lot.
+
+        Args:
+            quantite: Nombre d'unités de référence à retirer.
+
+        Raises:
+            QuantiteInvalide: Si la quantité est nulle ou négative.
+            StockInsuffisant: Si la quantité dépasse le restant du lot.
+        """
+        if quantite <= 0:
+            raise QuantiteInvalide("La quantité doit être un entier positif.")
+        if quantite > self.quantite_restante:
+            raise StockInsuffisant(
+                f"Stock insuffisant : {self.quantite_restante} disponibles, {quantite} demandés."
+            )
+        self.quantite_restante -= quantite
