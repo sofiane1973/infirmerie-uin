@@ -11,6 +11,7 @@ from infirmerie.erreurs import (
     QuantiteInvalide,
     StockInsuffisant,
 )
+from infirmerie.horloge import HorlogeFixe
 from infirmerie.modeles import (
     Conditionnement,
     Dosage,
@@ -23,6 +24,7 @@ from infirmerie.modeles import (
     stock_disponible,
     stock_total,
 )
+from infirmerie.services import CatalogueService
 from infirmerie.stockage import DepotSqlite
 
 
@@ -260,3 +262,79 @@ def test_mouvement_enregistre_et_relu(depot: DepotSqlite, lots_paracetamol: list
     assert len(mouvements) == 1
     assert mouvements[0].horodatage == moment
     assert mouvements[0].type_mouvement == TypeMouvement.RECEPTION
+
+
+@pytest.fixture
+def catalogue(depot: DepotSqlite, horloge: HorlogeFixe) -> CatalogueService:
+    """Service de catalogue sur la base de test, horloge arrêtée au 26/11/2026."""
+    return CatalogueService(depot, horloge)
+
+
+def test_reception_calcule_la_quantite_et_le_mouvement(
+    depot: DepotSqlite, catalogue: CatalogueService, paracetamol: Medicament
+) -> None:
+    """12 plaquettes de 10 donnent un lot de 120 et un seul mouvement de réception."""
+    assert paracetamol.id is not None
+    lot = catalogue.recevoir_lot(paracetamol.id, "PARA-26C", 12, "04/2028", "Infirmier")
+    assert lot.id is not None
+    assert lot.quantite_initiale == 120
+    assert lot.date_reception == date(2026, 11, 26)
+    mouvements = depot.mouvements_du_lot(lot.id)
+    assert len(mouvements) == 1
+    assert mouvements[0].type_mouvement == TypeMouvement.RECEPTION
+    assert mouvements[0].reference == f"REC-{lot.id}"
+
+
+def test_reception_sans_conditionnement(catalogue: CatalogueService) -> None:
+    """Un sirop sans conditionnement : 16 flacons reçus donnent un lot de 16."""
+    sirop = catalogue.ajouter_medicament(
+        Medicament("Sirop", "sirop", Dosage(250, "mg", "5 ml"), "flacon")
+    )
+    assert sirop.id is not None
+    lot = catalogue.recevoir_lot(sirop.id, "SIR-1", 16, "06/2027", "Infirmier")
+    assert lot.quantite_initiale == 16
+
+
+def test_reception_lot_en_double_rien_n_est_ecrit(
+    depot: DepotSqlite,
+    catalogue: CatalogueService,
+    paracetamol: Medicament,
+    lots_paracetamol: list[Lot],
+) -> None:
+    """Recevoir PARA-25A une seconde fois est refusé : le médicament garde 3 lots."""
+    assert paracetamol.id is not None
+    with pytest.raises(DonneeInvalide):
+        catalogue.recevoir_lot(paracetamol.id, "PARA-25A", 5, "04/2028", "Infirmier")
+    assert len(depot.lots_du_medicament(paracetamol.id)) == 3
+
+
+def test_reception_peremption_invalide(
+    depot: DepotSqlite, catalogue: CatalogueService, paracetamol: Medicament
+) -> None:
+    """Une péremption « 2027-04 » est refusée et aucun lot n'est créé."""
+    assert paracetamol.id is not None
+    with pytest.raises(DonneeInvalide):
+        catalogue.recevoir_lot(paracetamol.id, "PARA-26D", 5, "2027-04", "Infirmier")
+    assert depot.lots_du_medicament(paracetamol.id) == []
+
+
+def test_medicament_en_double_refuse(catalogue: CatalogueService, paracetamol: Medicament) -> None:
+    """« paracétamol », « Comprimé », 500 mg existe déjà sous une autre casse."""
+    doublon = Medicament("paracétamol", "Comprimé", Dosage(500, "mg"), "comprimé")
+    with pytest.raises(DonneeInvalide):
+        catalogue.ajouter_medicament(doublon)
+
+
+def test_stock_disponible_ignore_le_lot_perime(
+    catalogue: CatalogueService, paracetamol: Medicament, lots_paracetamol: list[Lot]
+) -> None:
+    """Au 26/11/2026, le lot périmé compte dans le total mais pas dans le disponible."""
+    assert paracetamol.id is not None
+    assert catalogue.stock_disponible(paracetamol.id) == 118
+    assert catalogue.stock_total(paracetamol.id) == 128
+
+
+def test_consulter_medicament_inconnu(catalogue: CatalogueService) -> None:
+    """Consulter un identifiant inconnu lève Introuvable."""
+    with pytest.raises(Introuvable):
+        catalogue.consulter(99)
