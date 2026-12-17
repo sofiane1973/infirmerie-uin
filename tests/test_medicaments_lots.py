@@ -1,5 +1,6 @@
 """Tests des médicaments, des lots et des mouvements de stock."""
 
+import sqlite3
 from datetime import date, datetime
 
 import pytest
@@ -207,3 +208,55 @@ def test_modifier_medicament_inconnu(depot: DepotSqlite) -> None:
     inconnu = Medicament("Aspirine", "comprimé", Dosage(500, "mg"), "comprimé", id=99)
     with pytest.raises(Introuvable):
         depot.modifier_medicament(inconnu)
+
+
+def test_lots_delivrables_tries_par_peremption(
+    depot: DepotSqlite, paracetamol: Medicament, lots_paracetamol: list[Lot]
+) -> None:
+    """Au 26/11/2026, PARA-25A passe avant PARA-25B et PARA-24X est écarté."""
+    assert paracetamol.id is not None
+    lots = depot.lots_delivrables(paracetamol.id, date(2026, 11, 26))
+    assert [lot.numero_lot for lot in lots] == ["PARA-25A", "PARA-25B"]
+
+
+def test_mettre_a_jour_lot(depot: DepotSqlite, lots_paracetamol: list[Lot]) -> None:
+    """La quantité restante et l'état modifiés sont bien relus."""
+    lot = lots_paracetamol[1]
+    lot.quantite_restante = 70
+    lot.etat = EtatLot.QUARANTINE
+    depot.mettre_a_jour_lot(lot)
+    assert lot.id is not None
+    relu = depot.trouver_lot(lot.id)
+    assert relu is not None
+    assert relu.quantite_restante == 70
+    assert relu.etat == EtatLot.QUARANTINE
+
+
+def test_lot_sans_medicament_refuse(depot: DepotSqlite) -> None:
+    """La clé étrangère refuse un lot dont le médicament n'existe pas."""
+    lot = Lot(99, "X-1", 10, date(2026, 11, 1), date(2027, 11, 1))
+    with pytest.raises(sqlite3.IntegrityError):
+        depot.ajouter_lot(lot)
+
+
+def test_mouvement_enregistre_et_relu(depot: DepotSqlite, lots_paracetamol: list[Lot]) -> None:
+    """Un mouvement de réception est relu avec le même horodatage."""
+    lot = lots_paracetamol[2]
+    assert lot.id is not None
+    moment = datetime(2026, 11, 2, 9, 30)
+    depot.enregistrer_mouvement(
+        MouvementStock(
+            lot_id=lot.id,
+            type_mouvement=TypeMouvement.RECEPTION,
+            quantite=40,
+            quantite_avant=0,
+            quantite_apres=40,
+            horodatage=moment,
+            agent="Infirmier",
+            reference="REC-1",
+        )
+    )
+    mouvements = depot.mouvements_du_lot(lot.id)
+    assert len(mouvements) == 1
+    assert mouvements[0].horodatage == moment
+    assert mouvements[0].type_mouvement == TypeMouvement.RECEPTION
