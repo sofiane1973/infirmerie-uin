@@ -4,6 +4,306 @@ Ce module n'importe ni ``sqlite3``, ni ``textual``, ni ``stockage``, ni ``servic
 
 """
 
+import calendar
+import re
+from dataclasses import dataclass
+from datetime import date, datetime
+from enum import StrEnum
+from typing import Final
+
+from infirmerie.erreurs import DonneeInvalide, QuantiteInvalide, StockInsuffisant
+
 # --- Personne A ---
 
 # --- Personne B ---
+
+UNITES_DOSAGE: Final = ("mg", "g", "µg", "ml", "UI", "%")
+
+
+class EtatLot(StrEnum):
+    """État d'un lot dans le stock."""
+
+    AVAILABLE = "AVAILABLE"
+    QUARANTINE = "QUARANTINE"
+    EXPIRED = "EXPIRED"
+    WITHDRAWN = "WITHDRAWN"
+
+
+class TypeMouvement(StrEnum):
+    """Nature d'un mouvement de stock."""
+
+    RECEPTION = "RECEPTION"
+    DELIVRANCE = "DELIVRANCE"
+    CORRECTION = "CORRECTION"
+    ANNULATION = "ANNULATION"
+
+
+@dataclass(frozen=True)
+class Dosage:
+    """Dosage d'un médicament : « 500 mg », « 250 mg/5 ml »."""
+
+    valeur: float
+    unite: str
+    par: str | None = None
+
+    def __post_init__(self) -> None:
+        """Vérifie la valeur et l'unité.
+
+        Raises:
+            DonneeInvalide: Si la valeur n'est pas strictement positive ou si l'unité
+                est inconnue.
+        """
+        if self.valeur <= 0:
+            raise DonneeInvalide("Le dosage doit être strictement positif.")
+        if self.unite not in UNITES_DOSAGE:
+            raise DonneeInvalide(f"Unité de dosage inconnue : {self.unite}.")
+
+    @property
+    def libelle(self) -> str:
+        """Texte affiché : « 500 mg » ou « 250 mg/5 ml »."""
+        texte = f"{self.valeur:g} {self.unite}"
+        return f"{texte}/{self.par}" if self.par else texte
+
+
+@dataclass(frozen=True)
+class Conditionnement:
+    """Conditionnement de vente : « plaquette » de 10 comprimés."""
+
+    nom: str
+    unites: int
+
+    def __post_init__(self) -> None:
+        """Vérifie le nom et le nombre d'unités.
+
+        Raises:
+            DonneeInvalide: Si le nom est vide ou si le nombre d'unités n'est pas positif.
+        """
+        if not self.nom.strip():
+            raise DonneeInvalide("Le nom du conditionnement est obligatoire.")
+        if self.unites <= 0:
+            raise DonneeInvalide("Un conditionnement contient au moins une unité.")
+
+    def presentation(self, total: int) -> tuple[int, int]:
+        """Découpe un total d'unités en conditionnements entiers et unités restantes.
+
+        Args:
+            total: Nombre total d'unités (118 comprimés, par exemple).
+
+        Returns:
+            Le couple (conditionnements, unités restantes) : 118 donne (11, 8).
+        """
+        return divmod(total, self.unites)
+
+
+class Medicament:
+    """Médicament du catalogue : nom, forme, dosage, seuil d'alerte."""
+
+    def __init__(
+        self,
+        nom: str,
+        forme: str,
+        dosage: Dosage,
+        unite_reference: str,
+        seuil_minimal: int = 0,
+        conditionnement: Conditionnement | None = None,
+        id: int | None = None,
+    ) -> None:
+        """Crée un médicament en validant chaque champ."""
+        self.nom = nom
+        self.forme = forme
+        self.dosage = dosage
+        self.unite_reference = unite_reference
+        self.seuil_minimal = seuil_minimal
+        self.conditionnement = conditionnement
+        self.id = id
+
+    @property
+    def nom(self) -> str:
+        """Nom du médicament, sans espaces autour."""
+        return self._nom
+
+    @nom.setter
+    def nom(self, valeur: str) -> None:
+        valeur = valeur.strip()
+        if not valeur:
+            raise DonneeInvalide("Le nom du médicament est obligatoire.")
+        self._nom = valeur
+
+    @property
+    def forme(self) -> str:
+        """Forme du médicament : comprimé, sirop, etc."""
+        return self._forme
+
+    @forme.setter
+    def forme(self, valeur: str) -> None:
+        valeur = valeur.strip()
+        if not valeur:
+            raise DonneeInvalide("La forme du médicament est obligatoire.")
+        self._forme = valeur
+
+    @property
+    def unite_reference(self) -> str:
+        """Unité de comptage du stock : comprimé, flacon, etc."""
+        return self._unite_reference
+
+    @unite_reference.setter
+    def unite_reference(self, valeur: str) -> None:
+        valeur = valeur.strip()
+        if not valeur:
+            raise DonneeInvalide("L'unité de référence est obligatoire.")
+        self._unite_reference = valeur
+
+    @property
+    def seuil_minimal(self) -> int:
+        """Stock en dessous duquel une alerte est levée."""
+        return self._seuil_minimal
+
+    @seuil_minimal.setter
+    def seuil_minimal(self, valeur: int) -> None:
+        if valeur < 0:
+            raise DonneeInvalide("Le seuil minimal doit être positif ou nul.")
+        self._seuil_minimal = valeur
+
+    @property
+    def libelle(self) -> str:
+        """Texte affiché : « Paracétamol 500 mg »."""
+        return f"{self.nom} {self.dosage.libelle}"
+
+
+class Lot:
+    """Lot de médicament reçu : quantité, péremption et état."""
+
+    def __init__(
+        self,
+        medicament_id: int,
+        numero_lot: str,
+        quantite_initiale: int,
+        date_reception: date,
+        date_peremption: date,
+        quantite_restante: int | None = None,
+        etat: EtatLot = EtatLot.AVAILABLE,
+        id: int | None = None,
+    ) -> None:
+        """Crée un lot en validant le numéro et les quantités."""
+        numero_lot = numero_lot.strip()
+        if not numero_lot:
+            raise DonneeInvalide("Le numéro de lot est obligatoire.")
+        if quantite_initiale <= 0:
+            raise QuantiteInvalide("La quantité doit être un entier positif.")
+        self.medicament_id = medicament_id
+        self.numero_lot = numero_lot
+        self.quantite_initiale = quantite_initiale
+        self.date_reception = date_reception
+        self.date_peremption = date_peremption
+        self.quantite_restante = (
+            quantite_initiale if quantite_restante is None else quantite_restante
+        )
+        self.etat = etat
+        self.id = id
+
+    @property
+    def quantite_restante(self) -> int:
+        """Quantité encore disponible dans le lot."""
+        return self._quantite_restante
+
+    @quantite_restante.setter
+    def quantite_restante(self, valeur: int) -> None:
+        if not 0 <= valeur <= self.quantite_initiale:
+            raise QuantiteInvalide(
+                f"La quantité restante doit être comprise entre 0 et {self.quantite_initiale}."
+            )
+        self._quantite_restante = valeur
+
+    def est_perime(self, aujourd_hui: date) -> bool:
+        """Dit si le lot est périmé : le jour même de la péremption, il ne l'est pas."""
+        return self.date_peremption < aujourd_hui
+
+    def est_delivrable(self, aujourd_hui: date) -> bool:
+        """Dit si le lot peut être délivré : disponible, non périmé et non vide."""
+        return (
+            self.etat == EtatLot.AVAILABLE
+            and not self.est_perime(aujourd_hui)
+            and self.quantite_restante > 0
+        )
+
+    def jours_avant_peremption(self, aujourd_hui: date) -> int:
+        """Nombre de jours avant la péremption, négatif si la date est passée."""
+        return (self.date_peremption - aujourd_hui).days
+
+    def prelever(self, quantite: int) -> None:
+        """Retire une quantité du lot.
+
+        Args:
+            quantite: Nombre d'unités de référence à retirer.
+
+        Raises:
+            QuantiteInvalide: Si la quantité est nulle ou négative.
+            StockInsuffisant: Si la quantité dépasse le restant du lot.
+        """
+        if quantite <= 0:
+            raise QuantiteInvalide("La quantité doit être un entier positif.")
+        if quantite > self.quantite_restante:
+            raise StockInsuffisant(
+                f"Stock insuffisant : {self.quantite_restante} disponibles, {quantite} demandés."
+            )
+        self.quantite_restante -= quantite
+
+
+def fin_de_mois(mois: int, annee: int) -> date:
+    """Renvoie le dernier jour d'un mois : (2, 2028) donne le 29 février 2028."""
+    return date(annee, mois, calendar.monthrange(annee, mois)[1])
+
+
+def lire_peremption(texte: str) -> date:
+    """Convertit une péremption « MM/AAAA » en date du dernier jour du mois.
+
+    Args:
+        texte: Péremption saisie, par exemple « 04/2027 ».
+
+    Returns:
+        Le dernier jour du mois : « 04/2027 » donne le 30 avril 2027.
+
+    Raises:
+        DonneeInvalide: Si le texte n'a pas la forme MM/AAAA ou si le mois n'existe pas.
+    """
+    correspondance = re.fullmatch(r"(\d{2})/(\d{4})", texte.strip())
+    if correspondance is None or not 1 <= int(correspondance.group(1)) <= 12:
+        raise DonneeInvalide("Péremption invalide : utilisez le format MM/AAAA.")
+    return fin_de_mois(int(correspondance.group(1)), int(correspondance.group(2)))
+
+
+def stock_disponible(lots: list[Lot], aujourd_hui: date) -> int:
+    """Somme des quantités restantes des lots délivrables."""
+    return sum(lot.quantite_restante for lot in lots if lot.est_delivrable(aujourd_hui))
+
+
+def stock_total(lots: list[Lot]) -> int:
+    """Somme des quantités restantes de tous les lots, périmés compris."""
+    return sum(lot.quantite_restante for lot in lots)
+
+
+@dataclass(frozen=True)
+class MouvementStock:
+    """Trace d'une entrée ou d'une sortie de stock (RG12)."""
+
+    lot_id: int
+    type_mouvement: TypeMouvement
+    quantite: int  # signée : négative pour une sortie
+    quantite_avant: int
+    quantite_apres: int
+    horodatage: datetime
+    agent: str
+    reference: str | None = None  # « REC-3 », « DEL-12 »
+    motif: str | None = None
+    id: int | None = None
+
+    def __post_init__(self) -> None:
+        """Vérifie la cohérence des quantités.
+
+        Raises:
+            QuantiteInvalide: Si la quantité est nulle ou si avant + quantité ne donne pas après.
+        """
+        if self.quantite == 0:
+            raise QuantiteInvalide("Un mouvement de stock ne peut pas être nul.")
+        if self.quantite_avant + self.quantite != self.quantite_apres:
+            raise QuantiteInvalide("Mouvement incohérent : avant + quantité doit donner après.")

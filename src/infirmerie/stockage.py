@@ -4,12 +4,76 @@ import sqlite3
 from abc import ABC, abstractmethod
 from collections.abc import Iterator
 from contextlib import AbstractContextManager, contextmanager
+from datetime import date, datetime
 from pathlib import Path
 from typing import Final
+
+from infirmerie.erreurs import Introuvable
+from infirmerie.modeles import (
+    Conditionnement,
+    Dosage,
+    EtatLot,
+    Lot,
+    Medicament,
+    MouvementStock,
+    TypeMouvement,
+)
 
 SCHEMA: Final[tuple[str, ...]] = (
     # --- Personne A ---
     # --- Personne B ---
+    """
+    CREATE TABLE IF NOT EXISTS medicament (
+        id INTEGER PRIMARY KEY,
+        nom TEXT NOT NULL,
+        forme TEXT NOT NULL,
+        dosage_valeur REAL NOT NULL CHECK (dosage_valeur > 0),
+        dosage_unite TEXT NOT NULL,
+        dosage_par TEXT,
+        unite_reference TEXT NOT NULL,
+        conditionnement_nom TEXT,
+        conditionnement_unites INTEGER
+            CHECK (conditionnement_unites IS NULL OR conditionnement_unites > 0),
+        seuil_minimal INTEGER NOT NULL DEFAULT 0 CHECK (seuil_minimal >= 0),
+        UNIQUE (nom, forme, dosage_valeur, dosage_unite)
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS lot (
+        id INTEGER PRIMARY KEY,
+        medicament_id INTEGER NOT NULL REFERENCES medicament(id),
+        numero_lot TEXT NOT NULL,
+        quantite_initiale INTEGER NOT NULL CHECK (quantite_initiale > 0),
+        quantite_restante INTEGER NOT NULL CHECK (quantite_restante >= 0),
+        date_reception TEXT NOT NULL,
+        date_peremption TEXT NOT NULL,
+        etat TEXT NOT NULL DEFAULT 'AVAILABLE'
+            CHECK (etat IN ('AVAILABLE', 'QUARANTINE', 'EXPIRED', 'WITHDRAWN')),
+        UNIQUE (medicament_id, numero_lot),
+        CHECK (quantite_restante <= quantite_initiale)
+    )
+    """,
+    """
+    CREATE INDEX IF NOT EXISTS idx_lot_fefo
+    ON lot (medicament_id, etat, date_peremption)
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS mouvement_stock (
+        id INTEGER PRIMARY KEY,
+        lot_id INTEGER NOT NULL REFERENCES lot(id),
+        type_mouvement TEXT NOT NULL
+            CHECK (type_mouvement IN
+                ('RECEPTION', 'DELIVRANCE', 'CORRECTION', 'ANNULATION')),
+        quantite INTEGER NOT NULL CHECK (quantite <> 0),
+        quantite_avant INTEGER NOT NULL CHECK (quantite_avant >= 0),
+        quantite_apres INTEGER NOT NULL CHECK (quantite_apres >= 0),
+        horodatage TEXT NOT NULL,
+        agent TEXT NOT NULL,
+        reference TEXT,
+        motif TEXT,
+        CHECK (quantite_apres = quantite_avant + quantite)
+    )
+    """,
 )
 
 
@@ -31,6 +95,58 @@ class DepotAbstrait(ABC):
     # --- Personne A ---
 
     # --- Personne B ---
+
+    @abstractmethod
+    def ajouter_medicament(self, medicament: Medicament) -> Medicament:
+        """Enregistre un médicament et renvoie l'objet complété de son id."""
+
+    @abstractmethod
+    def modifier_medicament(self, medicament: Medicament) -> None:
+        """Met à jour un médicament existant."""
+
+    @abstractmethod
+    def trouver_medicament(self, medicament_id: int) -> Medicament | None:
+        """Renvoie le médicament, ou None s'il n'existe pas."""
+
+    @abstractmethod
+    def lister_medicaments(self) -> list[Medicament]:
+        """Renvoie tous les médicaments, triés par nom."""
+
+    @abstractmethod
+    def rechercher_medicaments(self, texte: str) -> list[Medicament]:
+        """Renvoie les médicaments dont le nom contient le texte."""
+
+    @abstractmethod
+    def ajouter_lot(self, lot: Lot) -> Lot:
+        """Enregistre un lot et renvoie l'objet complété de son id."""
+
+    @abstractmethod
+    def mettre_a_jour_lot(self, lot: Lot) -> None:
+        """Enregistre la quantité restante et l'état d'un lot."""
+
+    @abstractmethod
+    def trouver_lot(self, lot_id: int) -> Lot | None:
+        """Renvoie le lot, ou None s'il n'existe pas."""
+
+    @abstractmethod
+    def lots_du_medicament(self, medicament_id: int) -> list[Lot]:
+        """Renvoie tous les lots d'un médicament, du plus proche de la péremption au plus loin."""
+
+    @abstractmethod
+    def lots_delivrables(self, medicament_id: int, aujourd_hui: date) -> list[Lot]:
+        """Renvoie les lots délivrables d'un médicament, dans l'ordre FEFO."""
+
+    @abstractmethod
+    def lister_lots(self) -> list[Lot]:
+        """Renvoie tous les lots."""
+
+    @abstractmethod
+    def enregistrer_mouvement(self, mouvement: MouvementStock) -> None:
+        """Enregistre un mouvement de stock."""
+
+    @abstractmethod
+    def mouvements_du_lot(self, lot_id: int) -> list[MouvementStock]:
+        """Renvoie les mouvements d'un lot, du plus ancien au plus récent."""
 
 
 class DepotSqlite(DepotAbstrait):
@@ -70,3 +186,193 @@ class DepotSqlite(DepotAbstrait):
     # --- Personne A ---
 
     # --- Personne B ---
+
+    def ajouter_medicament(self, medicament: Medicament) -> Medicament:
+        """Enregistre un médicament et renvoie l'objet complété de son id."""
+        curseur = self._cx.execute(
+            "INSERT INTO medicament (nom, forme, dosage_valeur, dosage_unite, dosage_par, "
+            "unite_reference, conditionnement_nom, conditionnement_unites, seuil_minimal) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            self._valeurs_medicament(medicament),
+        )
+        medicament.id = curseur.lastrowid
+        return medicament
+
+    def trouver_medicament(self, medicament_id: int) -> Medicament | None:
+        """Renvoie le médicament, ou None s'il n'existe pas."""
+        ligne = self._cx.execute(
+            "SELECT * FROM medicament WHERE id = ?", (medicament_id,)
+        ).fetchone()
+        return None if ligne is None else self._vers_medicament(ligne)
+
+    def modifier_medicament(self, medicament: Medicament) -> None:
+        """Met à jour un médicament existant."""
+        curseur = self._cx.execute(
+            "UPDATE medicament SET nom = ?, forme = ?, dosage_valeur = ?, "
+            "dosage_unite = ?, dosage_par = ?, unite_reference = ?, "
+            "conditionnement_nom = ?, conditionnement_unites = ?, seuil_minimal = ? "
+            "WHERE id = ?",
+            (*self._valeurs_medicament(medicament), medicament.id),
+        )
+        if curseur.rowcount == 0:
+            raise Introuvable("Médicament introuvable.")
+
+    def lister_medicaments(self) -> list[Medicament]:
+        """Renvoie tous les médicaments, triés par nom."""
+        lignes = self._cx.execute("SELECT * FROM medicament ORDER BY nom, id").fetchall()
+        return [self._vers_medicament(ligne) for ligne in lignes]
+
+    def rechercher_medicaments(self, texte: str) -> list[Medicament]:
+        """Renvoie les médicaments dont le nom contient le texte."""
+        lignes = self._cx.execute(
+            "SELECT * FROM medicament WHERE nom LIKE '%' || ? || '%' ORDER BY nom, id",
+            (texte.strip(),),
+        ).fetchall()
+        return [self._vers_medicament(ligne) for ligne in lignes]
+
+    @staticmethod
+    def _valeurs_medicament(
+        medicament: Medicament,
+    ) -> tuple[str, str, float, str, str | None, str, str | None, int | None, int]:
+        conditionnement = medicament.conditionnement
+        return (
+            medicament.nom,
+            medicament.forme,
+            medicament.dosage.valeur,
+            medicament.dosage.unite,
+            medicament.dosage.par,
+            medicament.unite_reference,
+            None if conditionnement is None else conditionnement.nom,
+            None if conditionnement is None else conditionnement.unites,
+            medicament.seuil_minimal,
+        )
+
+    @staticmethod
+    def _vers_medicament(ligne: sqlite3.Row) -> Medicament:
+        conditionnement = None
+        if ligne["conditionnement_nom"] is not None:
+            conditionnement = Conditionnement(
+                ligne["conditionnement_nom"], ligne["conditionnement_unites"]
+            )
+        return Medicament(
+            nom=ligne["nom"],
+            forme=ligne["forme"],
+            dosage=Dosage(ligne["dosage_valeur"], ligne["dosage_unite"], ligne["dosage_par"]),
+            unite_reference=ligne["unite_reference"],
+            seuil_minimal=ligne["seuil_minimal"],
+            conditionnement=conditionnement,
+            id=ligne["id"],
+        )
+
+    def ajouter_lot(self, lot: Lot) -> Lot:
+        """Enregistre un lot et renvoie l'objet complété de son id."""
+        curseur = self._cx.execute(
+            "INSERT INTO lot (medicament_id, numero_lot, quantite_initiale, "
+            "quantite_restante, date_reception, date_peremption, etat) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (
+                lot.medicament_id,
+                lot.numero_lot,
+                lot.quantite_initiale,
+                lot.quantite_restante,
+                lot.date_reception.isoformat(),
+                lot.date_peremption.isoformat(),
+                lot.etat.value,
+            ),
+        )
+        lot.id = curseur.lastrowid
+        return lot
+
+    def mettre_a_jour_lot(self, lot: Lot) -> None:
+        """Enregistre la quantité restante et l'état d'un lot."""
+        curseur = self._cx.execute(
+            "UPDATE lot SET quantite_restante = ?, etat = ? WHERE id = ?",
+            (lot.quantite_restante, lot.etat.value, lot.id),
+        )
+        if curseur.rowcount == 0:
+            raise Introuvable("Lot introuvable.")
+
+    def trouver_lot(self, lot_id: int) -> Lot | None:
+        """Renvoie le lot, ou None s'il n'existe pas."""
+        ligne = self._cx.execute("SELECT * FROM lot WHERE id = ?", (lot_id,)).fetchone()
+        return None if ligne is None else self._vers_lot(ligne)
+
+    def lots_du_medicament(self, medicament_id: int) -> list[Lot]:
+        """Renvoie tous les lots d'un médicament, du plus proche de la péremption au plus loin."""
+        lignes = self._cx.execute(
+            "SELECT * FROM lot WHERE medicament_id = ? ORDER BY date_peremption, id",
+            (medicament_id,),
+        ).fetchall()
+        return [self._vers_lot(ligne) for ligne in lignes]
+
+    def lots_delivrables(self, medicament_id: int, aujourd_hui: date) -> list[Lot]:
+        """Renvoie les lots délivrables d'un médicament, dans l'ordre FEFO."""
+        lignes = self._cx.execute(
+            "SELECT * FROM lot WHERE medicament_id = ? AND etat = 'AVAILABLE' "
+            "AND quantite_restante > 0 AND date_peremption >= ? "
+            "ORDER BY date_peremption, date_reception, id",
+            (medicament_id, aujourd_hui.isoformat()),
+        ).fetchall()
+        return [self._vers_lot(ligne) for ligne in lignes]
+
+    def lister_lots(self) -> list[Lot]:
+        """Renvoie tous les lots."""
+        lignes = self._cx.execute(
+            "SELECT * FROM lot ORDER BY medicament_id, date_peremption, id"
+        ).fetchall()
+        return [self._vers_lot(ligne) for ligne in lignes]
+
+    def enregistrer_mouvement(self, mouvement: MouvementStock) -> None:
+        """Enregistre un mouvement de stock."""
+        self._cx.execute(
+            "INSERT INTO mouvement_stock (lot_id, type_mouvement, quantite, "
+            "quantite_avant, quantite_apres, horodatage, agent, reference, motif) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                mouvement.lot_id,
+                mouvement.type_mouvement.value,
+                mouvement.quantite,
+                mouvement.quantite_avant,
+                mouvement.quantite_apres,
+                mouvement.horodatage.isoformat(timespec="seconds"),
+                mouvement.agent,
+                mouvement.reference,
+                mouvement.motif,
+            ),
+        )
+
+    def mouvements_du_lot(self, lot_id: int) -> list[MouvementStock]:
+        """Renvoie les mouvements d'un lot, du plus ancien au plus récent."""
+        lignes = self._cx.execute(
+            "SELECT * FROM mouvement_stock WHERE lot_id = ? ORDER BY horodatage, id",
+            (lot_id,),
+        ).fetchall()
+        return [self._vers_mouvement(ligne) for ligne in lignes]
+
+    @staticmethod
+    def _vers_lot(ligne: sqlite3.Row) -> Lot:
+        return Lot(
+            medicament_id=ligne["medicament_id"],
+            numero_lot=ligne["numero_lot"],
+            quantite_initiale=ligne["quantite_initiale"],
+            date_reception=date.fromisoformat(ligne["date_reception"]),
+            date_peremption=date.fromisoformat(ligne["date_peremption"]),
+            quantite_restante=ligne["quantite_restante"],
+            etat=EtatLot(ligne["etat"]),
+            id=ligne["id"],
+        )
+
+    @staticmethod
+    def _vers_mouvement(ligne: sqlite3.Row) -> MouvementStock:
+        return MouvementStock(
+            lot_id=ligne["lot_id"],
+            type_mouvement=TypeMouvement(ligne["type_mouvement"]),
+            quantite=ligne["quantite"],
+            quantite_avant=ligne["quantite_avant"],
+            quantite_apres=ligne["quantite_apres"],
+            horodatage=datetime.fromisoformat(ligne["horodatage"]),
+            agent=ligne["agent"],
+            reference=ligne["reference"],
+            motif=ligne["motif"],
+            id=ligne["id"],
+        )
