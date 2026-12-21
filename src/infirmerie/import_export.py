@@ -10,9 +10,16 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Final
 
-from infirmerie.erreurs import DonneeInvalide, ErreurMetier
-from infirmerie.modeles import CategoriePatient, Patient, StatutPatient
-from infirmerie.services import PatientService
+from infirmerie.erreurs import DonneeInvalide, ErreurMetier, Introuvable
+from infirmerie.modeles import (
+    CategoriePatient,
+    Conditionnement,
+    Dosage,
+    Medicament,
+    Patient,
+    StatutPatient,
+)
+from infirmerie.services import CatalogueService, PatientService
 
 # --- Personne A ---
 EN_TETES_PATIENTS: Final = (
@@ -182,6 +189,116 @@ def importer_patients(chemin: Path, service: PatientService) -> RapportImport:
         DonneeInvalide: Si le fichier n'existe pas ou si ses en-têtes sont différents.
     """
     return _importer(chemin, EN_TETES_PATIENTS, lambda ligne: service.ajouter(_patient(ligne)))
+
+
+def _entier(texte: str, colonne: str) -> int:
+    """Convertit le texte d'une colonne en nombre entier, avec un message français."""
+    try:
+        return int(texte.strip())
+    except ValueError:
+        raise DonneeInvalide(f"La colonne {colonne} doit contenir un nombre.") from None
+
+
+def _decimal(texte: str, colonne: str) -> float:
+    """Convertit le texte d'une colonne en nombre décimal (« 2.5 »), avec un message français."""
+    try:
+        return float(texte.strip())
+    except ValueError:
+        raise DonneeInvalide(f"La colonne {colonne} doit contenir un nombre.") from None
+
+
+def _medicament(ligne: dict[str, str]) -> Medicament:
+    """Construit un Medicament à partir d'une ligne de medicaments.csv."""
+    nom_conditionnement = _texte(ligne, "conditionnement_nom")
+    unites = _texte(ligne, "conditionnement_unites")
+    conditionnement = None
+    if nom_conditionnement is not None and unites is not None:
+        conditionnement = Conditionnement(
+            nom_conditionnement, _entier(unites, "conditionnement_unites")
+        )
+    elif nom_conditionnement is not None or unites is not None:
+        raise DonneeInvalide("Le conditionnement exige un nom et un nombre d'unités.")
+    return Medicament(
+        ligne["nom"],
+        ligne["forme"],
+        Dosage(
+            _decimal(ligne["dosage_valeur"], "dosage_valeur"),
+            ligne["dosage_unite"].strip(),
+            _texte(ligne, "dosage_par"),
+        ),
+        ligne["unite_reference"],
+        seuil_minimal=_entier(ligne["seuil_minimal"] or "0", "seuil_minimal"),
+        conditionnement=conditionnement,
+    )
+
+
+def importer_medicaments(chemin: Path, service: CatalogueService) -> RapportImport:
+    """Importe les médicaments d'un fichier CSV dans le catalogue.
+
+    Args:
+        chemin: Fichier au format de data/medicaments.csv.
+        service: Catalogue qui refuse les doublons.
+
+    Returns:
+        Le rapport : lignes lues, médicaments importés et lignes rejetées avec leur cause.
+
+    Raises:
+        DonneeInvalide: Si le fichier n'existe pas ou si ses en-têtes sont différents.
+    """
+    return _importer(
+        chemin, EN_TETES_MEDICAMENTS, lambda ligne: service.ajouter_medicament(_medicament(ligne))
+    )
+
+
+_CleMedicament = tuple[str, str, float, str]
+
+
+def _cle(nom: str, forme: str, valeur: float, unite: str) -> _CleMedicament:
+    """Clé qui désigne un médicament dans lots.csv : nom, forme et dosage, sans la casse."""
+    return (nom.strip().casefold(), forme.strip().casefold(), valeur, unite.strip())
+
+
+def importer_lots(chemin: Path, service: CatalogueService, agent: str) -> RapportImport:
+    """Reçoit en stock les lots d'un fichier CSV.
+
+    Le médicament de chaque lot est retrouvé par son nom, sa forme et son dosage. La date de
+    réception est celle du jour : c'est ``recevoir_lot`` qui la fixe.
+
+    Args:
+        chemin: Fichier au format de data/lots.csv.
+        service: Catalogue qui reçoit les lots et trace leur mouvement de réception.
+        agent: Nom inscrit sur les mouvements de réception.
+
+    Returns:
+        Le rapport : lignes lues, lots reçus et lignes rejetées avec leur cause.
+
+    Raises:
+        DonneeInvalide: Si le fichier n'existe pas ou si ses en-têtes sont différents.
+    """
+    index: dict[_CleMedicament, int] = {
+        _cle(m.nom, m.forme, m.dosage.valeur, m.dosage.unite): m.id
+        for m in service.lister()
+        if m.id is not None
+    }
+
+    def recevoir(ligne: dict[str, str]) -> None:
+        """Reçoit le lot d'une ligne de lots.csv."""
+        valeur = _decimal(ligne["dosage_valeur"], "dosage_valeur")
+        cle = _cle(ligne["medicament"], ligne["forme"], valeur, ligne["dosage_unite"])
+        if cle not in index:
+            raise Introuvable(
+                f"Médicament inconnu : {ligne['medicament'].strip()} {valeur:g} "
+                f"{ligne['dosage_unite'].strip()}."
+            )
+        service.recevoir_lot(
+            index[cle],
+            ligne["numero_lot"],
+            _entier(ligne["nb_conditionnements"], "nb_conditionnements"),
+            ligne["peremption"],
+            agent,
+        )
+
+    return _importer(chemin, EN_TETES_LOTS, recevoir)
 
 
 # --- Personne B ---
