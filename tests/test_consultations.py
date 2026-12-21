@@ -4,7 +4,8 @@ from datetime import date, datetime
 
 import pytest
 
-from infirmerie.erreurs import DonneeInvalide
+from infirmerie.erreurs import DonneeInvalide, Introuvable, PatientInconnu
+from infirmerie.horloge import HorlogeFixe
 from infirmerie.modeles import (
     Consultation,
     IssueConsultation,
@@ -12,6 +13,7 @@ from infirmerie.modeles import (
     Patient,
     PremiersSoins,
 )
+from infirmerie.services import ConsultationService
 from infirmerie.stockage import DepotSqlite
 
 MATIN = datetime(2026, 11, 26, 10, 0)
@@ -119,3 +121,64 @@ def test_consultations_entre_bornes_incluses(depot: DepotSqlite, patient_amina: 
     trouvees = depot.consultations_entre(date(2026, 11, 25), date(2026, 11, 26))
 
     assert [c.date_heure for c in trouvees] == [moments[1], moments[2]]
+
+
+@pytest.fixture
+def consultations(depot: DepotSqlite, horloge: HorlogeFixe) -> ConsultationService:
+    """Service des consultations sur la base temporaire, horloge au 26/11/2026 à 10 h."""
+    return ConsultationService(depot, horloge)
+
+
+def test_patient_inconnu_rien_n_est_ecrit(consultations: ConsultationService) -> None:
+    """RG01 : une consultation pour un patient inexistant est refusée, rien n'est écrit."""
+    with pytest.raises(PatientInconnu, match="enregistrez-le d'abord"):
+        consultations.creer(999, "Fièvre", IssueConsultation.MEDICAMENT, "Aïssata Maïga")
+
+    assert consultations.entre(date(2026, 1, 1), date(2026, 12, 31)) == []
+
+
+def test_date_heure_fournie_par_l_horloge(
+    consultations: ConsultationService, patient_amina: Patient
+) -> None:
+    """La consultation porte la date et l'heure de l'horloge : le 26/11/2026 à 10 h."""
+    assert patient_amina.id is not None
+    consultation = consultations.creer(
+        patient_amina.id, "Céphalées", IssueConsultation.MEDICAMENT, "Aïssata Maïga"
+    )
+    assert consultation.id is not None
+
+    assert consultations.consulter(consultation.id).date_heure == MATIN
+
+
+def test_historique_plus_recent_d_abord(
+    consultations: ConsultationService, horloge: HorlogeFixe, patient_amina: Patient
+) -> None:
+    """Deux consultations à 30 minutes d'écart : la plus récente vient en premier."""
+    assert patient_amina.id is not None
+    premiere = consultations.creer(
+        patient_amina.id, "Fièvre", IssueConsultation.MEDICAMENT, "Aïssata Maïga"
+    )
+    horloge.avancer(minutes=30)
+    seconde = consultations.creer(
+        patient_amina.id,
+        "Malaise",
+        IssueConsultation.PREMIERS_SOINS,
+        "Aïssata Maïga",
+        detail=PremiersSoins("Repos allongé et boisson sucrée"),
+    )
+
+    historique = consultations.historique(patient_amina.id)
+
+    assert [c.id for c in historique] == [seconde.id, premiere.id]
+
+
+def test_entre_debut_apres_fin_refuse(consultations: ConsultationService) -> None:
+    """Une période dont le début suit la fin est refusée."""
+    with pytest.raises(DonneeInvalide, match="La date de début doit précéder"):
+        consultations.entre(date(2026, 11, 27), date(2026, 11, 26))
+
+
+def test_consultation_inexistante_introuvable(consultations: ConsultationService) -> None:
+    """Consulter un id qui n'existe pas lève Introuvable."""
+    with pytest.raises(Introuvable, match="Consultation introuvable"):
+        consultations.consulter(999)

@@ -6,15 +6,20 @@ Chaque service reçoit un ``DepotAbstrait`` et une ``Horloge`` ; aucun n'importe
 
 import math
 from dataclasses import dataclass
+from datetime import date
 from typing import Final
 
 from infirmerie.erreurs import DonneeInvalide, Introuvable, PatientInconnu, QuantiteInvalide
 from infirmerie.horloge import Horloge
 from infirmerie.modeles import (
+    Consultation,
+    IssueConsultation,
     Lot,
     Medicament,
     MouvementStock,
+    Orientation,
     Patient,
+    PremiersSoins,
     TypeMouvement,
     lire_peremption,
     stock_disponible,
@@ -133,6 +138,91 @@ class PatientService:
         page = max(1, page)
         patients = self._depot.rechercher_patients(texte, par_page, (page - 1) * par_page)
         return PagePatients(patients, self._depot.compter_patients(texte), page, par_page)
+
+
+class ConsultationService:
+    """Enregistrement et consultation des passages à l'infirmerie."""
+
+    def __init__(self, depot: DepotAbstrait, horloge: Horloge) -> None:
+        """Garde le dépôt et l'horloge.
+
+        Args:
+            depot: Stockage des données.
+            horloge: Source de la date et de l'heure de chaque consultation.
+        """
+        self._depot = depot
+        self._horloge = horloge
+
+    def creer(
+        self,
+        patient_id: int,
+        motif: str,
+        issue: IssueConsultation,
+        agent: str,
+        observations: str | None = None,
+        detail: PremiersSoins | Orientation | None = None,
+    ) -> Consultation:
+        """Enregistre une consultation à la date et à l'heure de l'horloge.
+
+        Args:
+            patient_id: Patient reçu ; il doit déjà être enregistré (RG01).
+            motif: Raison de la venue.
+            issue: Médicament, premiers soins ou orientation.
+            agent: Nom de l'agent qui reçoit le patient.
+            observations: Observations de l'agent, facultatives.
+            detail: Premiers soins ou orientation, selon l'issue ; None pour Médicament.
+
+        Returns:
+            La consultation enregistrée, complétée de son id.
+
+        Raises:
+            PatientInconnu: Si le patient n'existe pas (RG01).
+            DonneeInvalide: Si un champ est invalide ou si le détail ne correspond pas à l'issue.
+        """
+        with self._depot.transaction():
+            if self._depot.trouver_patient(patient_id) is None:
+                raise PatientInconnu(_PATIENT_INCONNU)
+            consultation = Consultation(
+                patient_id,
+                self._horloge.maintenant(),
+                motif,
+                issue,
+                agent,
+                observations=observations,
+                detail=detail,
+            )
+            return self._depot.ajouter_consultation(consultation)
+
+    def consulter(self, consultation_id: int) -> Consultation:
+        """Renvoie la consultation qui porte cet id, avec son détail.
+
+        Raises:
+            Introuvable: Si aucune consultation ne porte cet id.
+        """
+        consultation = self._depot.trouver_consultation(consultation_id)
+        if consultation is None:
+            raise Introuvable("Consultation introuvable.")
+        return consultation
+
+    def historique(self, patient_id: int) -> list[Consultation]:
+        """Renvoie les consultations d'un patient, la plus récente d'abord.
+
+        Raises:
+            PatientInconnu: Si le patient n'existe pas.
+        """
+        if self._depot.trouver_patient(patient_id) is None:
+            raise PatientInconnu(_PATIENT_INCONNU)
+        return self._depot.consultations_du_patient(patient_id)
+
+    def entre(self, debut: date, fin: date) -> list[Consultation]:
+        """Renvoie les consultations du jour ``debut`` au jour ``fin`` inclus, dans l'ordre.
+
+        Raises:
+            DonneeInvalide: Si ``debut`` est après ``fin``.
+        """
+        if debut > fin:
+            raise DonneeInvalide("La date de début doit précéder la date de fin.")
+        return self._depot.consultations_entre(debut, fin)
 
 
 # --- Personne B ---
