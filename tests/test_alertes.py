@@ -6,7 +6,7 @@ import pytest
 
 from infirmerie.erreurs import DonneeInvalide
 from infirmerie.horloge import HorlogeFixe
-from infirmerie.modeles import Lot, Medicament, NiveauAlerte
+from infirmerie.modeles import Dosage, EtatLot, Lot, Medicament, NiveauAlerte
 from infirmerie.services import AlerteService
 from infirmerie.stockage import DepotSqlite
 
@@ -97,3 +97,30 @@ def test_jours_negatif_refuse(alertes: AlerteService) -> None:
     """Une fenêtre de -1 jour est refusée."""
     with pytest.raises(DonneeInvalide, match="positif ou nul"):
         alertes.lots_proches_peremption(-1)
+
+
+@pytest.mark.usefixtures("lots_paracetamol")
+def test_toutes_dans_l_ordre_perime_stock_delai(depot: DepotSqlite, alertes: AlerteService) -> None:
+    """PARA-24X périmé, puis l'ibuprofène sous son seuil, puis son lot proche de la péremption."""
+    ibuprofene = depot.ajouter_medicament(
+        Medicament("Ibuprofène", "comprimé", Dosage(400, "mg"), "comprimé", seuil_minimal=30)
+    )
+    _recevoir(depot, ibuprofene, 12, date(2026, 12, 13))
+
+    niveaux = [alerte.niveau for alerte in alertes.toutes()]
+
+    assert niveaux == [NiveauAlerte.PERIME, NiveauAlerte.STOCK, NiveauAlerte.DELAI]
+
+
+def test_marquer_perimes_passe_a_expired(
+    depot: DepotSqlite, alertes: AlerteService, lots_paracetamol: list[Lot]
+) -> None:
+    """Le premier appel marque PARA-24X ; le second ne trouve plus rien à marquer."""
+    perime = lots_paracetamol[0]
+    assert perime.id is not None
+
+    assert alertes.marquer_perimes("Aïssata Maïga") == 1
+    relu = depot.trouver_lot(perime.id)
+    assert relu is not None
+    assert relu.etat == EtatLot.EXPIRED
+    assert alertes.marquer_perimes("Aïssata Maïga") == 0

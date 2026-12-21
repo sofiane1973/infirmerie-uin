@@ -4,6 +4,7 @@ Chaque service reçoit un ``DepotAbstrait`` et une ``Horloge`` ; aucun n'importe
 
 """
 
+import logging
 import math
 from dataclasses import dataclass
 from datetime import date
@@ -33,6 +34,7 @@ from infirmerie.stockage import DepotAbstrait
 # --- Personne A ---
 PAR_PAGE_DEFAUT: Final = 20
 JOURS_ALERTE_DEFAUT: Final = 30
+logger = logging.getLogger(__name__)
 _PATIENT_INCONNU: Final = "Patient inconnu : enregistrez-le d'abord."
 
 
@@ -309,6 +311,43 @@ class AlerteService:
                 message = f"Date de péremption dépassée ({lot.date_peremption:%d/%m/%Y})."
                 alertes.append(_alerte_lot(NiveauAlerte.PERIME, lot, libelles, message))
         return _trier_par_lot(alertes)
+
+    def toutes(self, jours: int = JOURS_ALERTE_DEFAUT) -> list[Alerte]:
+        """Renvoie toutes les alertes, de la plus urgente à la moins urgente.
+
+        Args:
+            jours: Fenêtre des péremptions proches, en jours.
+
+        Returns:
+            Les lots périmés, puis les stocks bas, puis les péremptions proches.
+
+        Raises:
+            DonneeInvalide: Si ``jours`` est négatif.
+        """
+        return self.lots_perimes() + self.stocks_bas() + self.lots_proches_peremption(jours)
+
+    def marquer_perimes(self, agent: str) -> int:
+        """Passe à l'état EXPIRED chaque lot périmé encore disponible ou en quarantaine.
+
+        La quantité ne change pas : aucun mouvement de stock n'est écrit. L'agent est noté
+        dans le journal.
+
+        Args:
+            agent: Nom de l'agent, ou de la tâche automatique, qui lance le marquage.
+
+        Returns:
+            Le nombre de lots passés à EXPIRED.
+        """
+        aujourd_hui = self._horloge.aujourd_hui()
+        nombre = 0
+        with self._depot.transaction():
+            for lot in self._depot.lister_lots():
+                if lot.etat in _ETATS_EN_STOCK and lot.est_perime(aujourd_hui):
+                    lot.etat = EtatLot.EXPIRED
+                    self._depot.mettre_a_jour_lot(lot)
+                    nombre += 1
+        logger.info("%d lot(s) passé(s) à EXPIRED par %s.", nombre, agent)
+        return nombre
 
     def _lots_en_stock(self) -> list[Lot]:
         """Renvoie les lots dont la quantité restante est positive."""
