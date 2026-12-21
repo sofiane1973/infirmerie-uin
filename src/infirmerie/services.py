@@ -14,6 +14,7 @@ from infirmerie.horloge import Horloge
 from infirmerie.modeles import (
     Alerte,
     Consultation,
+    EtatLot,
     IssueConsultation,
     Lot,
     Medicament,
@@ -267,6 +268,86 @@ class AlerteService:
                     )
                 )
         return sorted(alertes, key=lambda alerte: alerte.medicament)
+
+    def lots_proches_peremption(self, jours: int = JOURS_ALERTE_DEFAUT) -> list[Alerte]:
+        """Signale les lots encore utilisables qui périment dans les ``jours`` à venir.
+
+        Args:
+            jours: Taille de la fenêtre, en jours ; 0 ne signale que les lots qui périment
+                aujourd'hui.
+
+        Returns:
+            Une alerte DELAI par lot, triées par libellé puis par date de péremption.
+
+        Raises:
+            DonneeInvalide: Si ``jours`` est négatif.
+        """
+        if jours < 0:
+            raise DonneeInvalide("Le nombre de jours doit être positif ou nul.")
+        aujourd_hui = self._horloge.aujourd_hui()
+        libelles = self._libelles()
+        alertes = []
+        for lot in self._lots_en_stock():
+            reste = lot.jours_avant_peremption(aujourd_hui)
+            if lot.etat in _ETATS_EN_STOCK and 0 <= reste <= jours:
+                alertes.append(
+                    _alerte_lot(NiveauAlerte.DELAI, lot, libelles, _message_delai(reste))
+                )
+        return _trier_par_lot(alertes)
+
+    def lots_perimes(self) -> list[Alerte]:
+        """Signale les lots périmés qui contiennent encore des unités et ne sont pas retirés.
+
+        Returns:
+            Une alerte PERIME par lot, triées par libellé puis par date de péremption.
+        """
+        aujourd_hui = self._horloge.aujourd_hui()
+        libelles = self._libelles()
+        alertes = []
+        for lot in self._lots_en_stock():
+            if lot.etat != EtatLot.WITHDRAWN and lot.est_perime(aujourd_hui):
+                message = f"Date de péremption dépassée ({lot.date_peremption:%d/%m/%Y})."
+                alertes.append(_alerte_lot(NiveauAlerte.PERIME, lot, libelles, message))
+        return _trier_par_lot(alertes)
+
+    def _lots_en_stock(self) -> list[Lot]:
+        """Renvoie les lots dont la quantité restante est positive."""
+        return [lot for lot in self._depot.lister_lots() if lot.quantite_restante > 0]
+
+    def _libelles(self) -> dict[int, str]:
+        """Renvoie le libellé de chaque médicament, rangé par id : {1: « Paracétamol 500 mg »}."""
+        return {m.id: m.libelle for m in self._depot.lister_medicaments() if m.id is not None}
+
+
+_ETATS_EN_STOCK: Final = (EtatLot.AVAILABLE, EtatLot.QUARANTINE)
+
+
+def _alerte_lot(niveau: NiveauAlerte, lot: Lot, libelles: dict[int, str], message: str) -> Alerte:
+    """Construit l'alerte d'un lot, avec le libellé de son médicament."""
+    return Alerte(
+        niveau,
+        lot.medicament_id,
+        libelles[lot.medicament_id],
+        message,
+        lot_id=lot.id,
+        numero_lot=lot.numero_lot,
+        date_peremption=lot.date_peremption,
+        quantite=lot.quantite_restante,
+    )
+
+
+def _message_delai(jours: int) -> str:
+    """« Expire aujourd'hui. », « Expire demain. » ou « Expire dans 17 jours. »."""
+    if jours == 0:
+        return "Expire aujourd'hui."
+    if jours == 1:
+        return "Expire demain."
+    return f"Expire dans {jours} jours."
+
+
+def _trier_par_lot(alertes: list[Alerte]) -> list[Alerte]:
+    """Trie des alertes de lots par libellé du médicament, puis par date de péremption."""
+    return sorted(alertes, key=lambda alerte: (alerte.medicament, alerte.date_peremption))
 
 
 # --- Personne B ---

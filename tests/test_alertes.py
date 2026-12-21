@@ -4,6 +4,7 @@ from datetime import date
 
 import pytest
 
+from infirmerie.erreurs import DonneeInvalide
 from infirmerie.horloge import HorlogeFixe
 from infirmerie.modeles import Lot, Medicament, NiveauAlerte
 from infirmerie.services import AlerteService
@@ -57,3 +58,42 @@ def test_lots_perimes_exclus_du_stock(
     [alerte] = alertes.stocks_bas()
 
     assert alerte.quantite == 118
+
+
+def test_peremption_proche_dans_la_fenetre(
+    depot: DepotSqlite, alertes: AlerteService, paracetamol: Medicament
+) -> None:
+    """Un lot qui périme le 13/12/2026 est signalé ; un lot à 45 jours ne l'est pas."""
+    _recevoir(depot, paracetamol, 40, date(2026, 12, 13), "PARA-PROCHE")
+    _recevoir(depot, paracetamol, 40, date(2027, 1, 10), "PARA-LOIN")
+
+    [alerte] = alertes.lots_proches_peremption()
+
+    assert alerte.numero_lot == "PARA-PROCHE"
+    assert alerte.message == "Expire dans 17 jours."
+
+
+def test_lot_perime_signale(alertes: AlerteService, lots_paracetamol: list[Lot]) -> None:
+    """PARA-24X, périmé le 31/10/2026, donne une alerte PERIME de quantité 10."""
+    [alerte] = alertes.lots_perimes()
+
+    assert alerte.niveau == NiveauAlerte.PERIME
+    assert alerte.lot_id == lots_paracetamol[0].id
+    assert alerte.quantite == 10
+    assert alerte.message == "Date de péremption dépassée (31/10/2026)."
+
+
+def test_lot_vide_jamais_signale(
+    depot: DepotSqlite, alertes: AlerteService, paracetamol: Medicament
+) -> None:
+    """Un lot périmé dont il ne reste rien ne donne aucune alerte."""
+    assert paracetamol.id is not None
+    depot.ajouter_lot(Lot(paracetamol.id, "VIDE-1", 10, date(2026, 1, 5), date(2026, 10, 31), 0))
+
+    assert alertes.lots_perimes() == []
+
+
+def test_jours_negatif_refuse(alertes: AlerteService) -> None:
+    """Une fenêtre de -1 jour est refusée."""
+    with pytest.raises(DonneeInvalide, match="positif ou nul"):
+        alertes.lots_proches_peremption(-1)
