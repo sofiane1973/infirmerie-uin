@@ -18,6 +18,7 @@ NIVEAUX: Final = ("L1", "L2", "L3", "M1", "M2")
 MATRICULE_FORMAT: Final = r"^[A-Z]{3}-\d{7}$"
 PREFIXE_PERSONNEL: Final = "PER"
 NOM_LONGUEUR_MAX: Final = 60
+MOTIF_LONGUEUR_MAX: Final = 200
 
 
 def code_filiere(filiere: str) -> str:
@@ -276,6 +277,60 @@ class Patient:
             raise DonneeInvalide("Un membre du personnel n'a ni filière ni niveau.")
         if prefixe != PREFIXE_PERSONNEL:
             raise DonneeInvalide("Le matricule d'un membre du personnel doit commencer par PER-.")
+
+
+class IssueConsultation(StrEnum):
+    """Issue d'une consultation : médicament délivré, premiers soins ou orientation."""
+
+    MEDICAMENT = "MEDICAMENT"
+    PREMIERS_SOINS = "PREMIERS_SOINS"
+    ORIENTATION = "ORIENTATION"
+
+
+class StatutConsultation(StrEnum):
+    """Statut d'une consultation : une consultation annulée reste dans l'historique."""
+
+    ACTIVE = "ACTIVE"
+    ANNULEE = "ANNULEE"
+
+
+@dataclass(frozen=True)
+class PremiersSoins:
+    """Détail d'une consultation Premiers soins : les soins donnés sur place."""
+
+    description: str
+
+    def __post_init__(self) -> None:
+        """Retire les espaces autour de la description et refuse une description vide.
+
+        Raises:
+            DonneeInvalide: Si la description est vide.
+        """
+        description = self.description.strip()
+        if not description:
+            raise DonneeInvalide("Décrivez les premiers soins donnés.")
+        object.__setattr__(self, "description", description)
+
+
+@dataclass(frozen=True)
+class Orientation:
+    """Détail d'une consultation Orientation : l'établissement où le patient est envoyé."""
+
+    etablissement: str
+    date_orientation: date | None = None
+    consigne: str | None = None
+
+    def __post_init__(self) -> None:
+        """Retire les espaces autour des textes et refuse un établissement vide (RG18).
+
+        Raises:
+            DonneeInvalide: Si l'établissement est vide.
+        """
+        etablissement = self.etablissement.strip()
+        if not etablissement:
+            raise DonneeInvalide("Indiquez l'établissement d'orientation.")
+        object.__setattr__(self, "etablissement", etablissement)
+        object.__setattr__(self, "consigne", _texte_facultatif(self.consigne))
 
 
 # --- Personne B ---
