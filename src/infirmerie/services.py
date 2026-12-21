@@ -12,11 +12,13 @@ from typing import Final
 from infirmerie.erreurs import DonneeInvalide, Introuvable, PatientInconnu, QuantiteInvalide
 from infirmerie.horloge import Horloge
 from infirmerie.modeles import (
+    Alerte,
     Consultation,
     IssueConsultation,
     Lot,
     Medicament,
     MouvementStock,
+    NiveauAlerte,
     Orientation,
     Patient,
     PremiersSoins,
@@ -29,6 +31,7 @@ from infirmerie.stockage import DepotAbstrait
 
 # --- Personne A ---
 PAR_PAGE_DEFAUT: Final = 20
+JOURS_ALERTE_DEFAUT: Final = 30
 _PATIENT_INCONNU: Final = "Patient inconnu : enregistrez-le d'abord."
 
 
@@ -223,6 +226,47 @@ class ConsultationService:
         if debut > fin:
             raise DonneeInvalide("La date de début doit précéder la date de fin.")
         return self._depot.consultations_entre(debut, fin)
+
+
+class AlerteService:
+    """Détection des lots périmés, des stocks bas et des péremptions proches."""
+
+    def __init__(self, depot: DepotAbstrait, horloge: Horloge) -> None:
+        """Garde le dépôt et l'horloge.
+
+        Args:
+            depot: Stockage des données.
+            horloge: Source de la date du jour, qui décide de ce qui est périmé.
+        """
+        self._depot = depot
+        self._horloge = horloge
+
+    def stocks_bas(self) -> list[Alerte]:
+        """Signale chaque médicament dont le stock délivrable est sous son seuil minimal.
+
+        Les lots périmés, en quarantaine, retirés ou vides ne comptent pas dans le stock.
+
+        Returns:
+            Une alerte STOCK par médicament concerné, triées par libellé.
+        """
+        aujourd_hui = self._horloge.aujourd_hui()
+        alertes = []
+        for medicament in self._depot.lister_medicaments():
+            if medicament.id is None:  # un médicament relu depuis la base a toujours un id
+                continue
+            stock = stock_disponible(self._depot.lots_du_medicament(medicament.id), aujourd_hui)
+            if stock < medicament.seuil_minimal:
+                pluriel = "s" if stock > 1 else ""
+                alertes.append(
+                    Alerte(
+                        NiveauAlerte.STOCK,
+                        medicament.id,
+                        medicament.libelle,
+                        f"{stock} disponible{pluriel} pour un seuil de {medicament.seuil_minimal}.",
+                        quantite=stock,
+                    )
+                )
+        return sorted(alertes, key=lambda alerte: alerte.medicament)
 
 
 # --- Personne B ---

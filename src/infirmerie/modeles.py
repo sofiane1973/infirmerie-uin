@@ -432,6 +432,32 @@ class Consultation:
         self._observations = _texte_facultatif(valeur)
 
 
+class NiveauAlerte(StrEnum):
+    """Gravité d'une alerte, de la plus urgente à la moins urgente."""
+
+    PERIME = "PERIME"
+    STOCK = "STOCK"
+    DELAI = "DELAI"
+
+
+@dataclass(frozen=True)
+class Alerte:
+    """Alerte de stock : lot périmé, stock sous le seuil, ou péremption proche.
+
+    Les champs du lot (``lot_id`` à ``date_peremption``) restent à None pour une alerte de
+    stock, qui concerne le médicament entier.
+    """
+
+    niveau: NiveauAlerte
+    medicament_id: int
+    medicament: str
+    message: str
+    lot_id: int | None = None
+    numero_lot: str | None = None
+    date_peremption: date | None = None
+    quantite: int | None = None
+
+
 # --- Personne B ---
 
 UNITES_DOSAGE: Final = ("mg", "g", "µg", "ml", "UI", "%")
