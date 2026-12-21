@@ -138,16 +138,12 @@ def test_patient_inconnu_rien_n_est_ecrit(consultations: ConsultationService) ->
 
 
 def test_date_heure_fournie_par_l_horloge(
-    consultations: ConsultationService, patient_amina: Patient
+    consultations: ConsultationService, consultation_amina: Consultation
 ) -> None:
     """La consultation porte la date et l'heure de l'horloge : le 26/11/2026 à 10 h."""
-    assert patient_amina.id is not None
-    consultation = consultations.creer(
-        patient_amina.id, "Céphalées", IssueConsultation.MEDICAMENT, "Aïssata Maïga"
-    )
-    assert consultation.id is not None
+    assert consultation_amina.id is not None
 
-    assert consultations.consulter(consultation.id).date_heure == MATIN
+    assert consultations.consulter(consultation_amina.id).date_heure == MATIN
 
 
 def test_historique_plus_recent_d_abord(
