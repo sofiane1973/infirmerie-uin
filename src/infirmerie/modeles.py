@@ -570,3 +570,11 @@ class MouvementStock:
             raise QuantiteInvalide("Un mouvement de stock ne peut pas être nul.")
         if self.quantite_avant + self.quantite != self.quantite_apres:
             raise QuantiteInvalide("Mouvement incohérent : avant + quantité doit donner après.")
+
+
+@dataclass(frozen=True)
+class Allocation:
+    """Prélèvement prévu sur un lot par l'algorithme FEFO."""
+
+    lot: Lot
+    quantite: int

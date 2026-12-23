@@ -4,13 +4,25 @@ Chaque service reçoit un ``DepotAbstrait`` et une ``Horloge`` ; aucun n'importe
 
 """
 
+<<<<<<< HEAD
+from datetime import date
+
+from infirmerie.erreurs import (
+    DonneeInvalide,
+    Introuvable,
+    QuantiteInvalide,
+    StockInsuffisant,
+)
+=======
 import math
 from dataclasses import dataclass
 from typing import Final
 
 from infirmerie.erreurs import DonneeInvalide, Introuvable, PatientInconnu, QuantiteInvalide
+>>>>>>> main
 from infirmerie.horloge import Horloge
 from infirmerie.modeles import (
+    Allocation,
     Lot,
     Medicament,
     MouvementStock,
@@ -276,3 +288,40 @@ class CatalogueService:
                 )
             )
             return lot
+
+
+def allouer_fefo(lots: list[Lot], quantite: int, aujourd_hui: date) -> list[Allocation]:
+    """Répartit une quantité sur les lots, le plus proche de la péremption d'abord.
+
+    Fonction pure : elle ne lit pas la base et ne modifie aucun lot.
+
+    Args:
+        lots: Les lots du médicament, dans n'importe quel ordre.
+        quantite: Quantité demandée, en unités de référence.
+        aujourd_hui: Date du jour.
+
+    Returns:
+        Les prélèvements prévus, dans l'ordre où il faut les faire.
+
+    Raises:
+        QuantiteInvalide: Si la quantité n'est pas un entier positif (RG02).
+        StockInsuffisant: Si les lots délivrables ne suffisent pas (RG03).
+    """
+    if quantite <= 0:
+        raise QuantiteInvalide("La quantité doit être un entier positif.")
+    delivrables = [lot for lot in lots if lot.est_delivrable(aujourd_hui)]
+    delivrables.sort(key=lambda lot: (lot.date_peremption, lot.date_reception, lot.id or 0))
+    disponible = sum(lot.quantite_restante for lot in delivrables)
+    if disponible < quantite:
+        raise StockInsuffisant(
+            f"Stock insuffisant : {disponible} disponibles, {quantite} demandés."
+        )
+    allocations: list[Allocation] = []
+    reste = quantite
+    for lot in delivrables:
+        if reste <= 0:
+            break
+        pris = min(lot.quantite_restante, reste)
+        allocations.append(Allocation(lot, pris))
+        reste -= pris
+    return allocations
