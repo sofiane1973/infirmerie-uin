@@ -1,11 +1,15 @@
 """Tests de l'interface : mise en forme, écrans du socle."""
 
+import asyncio
 from datetime import date, datetime
 
 import pytest
+from textual.widgets import ListView
 
+from infirmerie.affichage import EcranAccueil, EcranAVenir, InfirmerieApp
 from infirmerie.erreurs import DonneeInvalide
 from infirmerie.modeles import IssueConsultation
+from infirmerie.services import Registre
 from infirmerie.ui.formatage import formater_date, formater_date_heure, libelle_issue, lire_date
 
 
@@ -30,3 +34,49 @@ def test_lire_date_invalide(texte: str) -> None:
 def test_libelle_issue() -> None:
     """Chaque issue a un libellé lisible."""
     assert libelle_issue(IssueConsultation.PREMIERS_SOINS) == "Premiers soins"
+
+
+def test_application_demarre_et_affiche_le_menu(registre: Registre) -> None:
+    """L'application démarre et affiche les huit entrées du menu."""
+
+    async def scenario() -> None:
+        app = InfirmerieApp(registre, agent="Aïssata Maïga")
+        async with app.run_test() as pilote:
+            await pilote.pause()
+            assert len(app.query("#menu ListItem")) == 8
+
+    asyncio.run(scenario())
+
+
+def test_entree_non_disponible_ecran_a_venir(registre: Registre) -> None:
+    """Choisir « Alertes » affiche EcranAVenir tant que l'écran de B n'existe pas."""
+
+    async def scenario() -> None:
+        app = InfirmerieApp(registre, agent="Aïssata Maïga")
+        async with app.run_test() as pilote:
+            await pilote.pause()
+            menu = app.screen.query_one("#menu", ListView)
+            menu.focus()
+            menu.index = 6
+            await pilote.press("enter")
+            await pilote.pause()
+            assert isinstance(app.screen, EcranAVenir)
+            assert app.screen.titre == "Alertes"
+
+    asyncio.run(scenario())
+
+
+def test_echap_revient_a_l_accueil(registre: Registre) -> None:
+    """Depuis l'entrée « Patients », Échap revient à l'accueil."""
+
+    async def scenario() -> None:
+        app = InfirmerieApp(registre, agent="Aïssata Maïga")
+        async with app.run_test() as pilote:
+            await pilote.pause()
+            app.ouvrir_entree(2)
+            await pilote.pause()
+            await pilote.press("escape")
+            await pilote.pause()
+            assert isinstance(app.screen, EcranAccueil)
+
+    asyncio.run(scenario())

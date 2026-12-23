@@ -1,0 +1,24 @@
+/* Styles communs de l'application Infirmerie UIN. */
+
+#bandeau {
+    height: 1;
+    padding: 0 1;
+    background: $primary;
+    color: $text;
+    text-style: bold;
+}
+
+#menu {
+    width: 24;
+    border-right: solid $primary;
+}
+
+#contenu {
+    padding: 1 2;
+}
+
+#erreur {
+    height: auto;
+    padding: 0 1;
+    color: $error;
+}
