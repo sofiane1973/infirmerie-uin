@@ -74,3 +74,8 @@ EcranDemarrage {
 #boutons Button {
     margin-right: 2;
 }
+
+#synthese {
+    margin: 1 0;
+    text-style: bold;
+}

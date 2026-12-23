@@ -1,4 +1,4 @@
-"""Écrans des patients : liste avec recherche et pagination, formulaire.
+"""Écrans des patients : liste avec recherche et pagination, formulaire et dossier.
 
 Aucune règle métier ici : les écrans appellent ``contexte.registre.patients`` et affichent
 le message des erreurs qu'il lève.
@@ -22,10 +22,19 @@ from textual.widgets import (
     Static,
 )
 
-from infirmerie.erreurs import DonneeInvalide, ErreurMetier
-from infirmerie.modeles import NIVEAUX, CategoriePatient, Patient, StatutPatient, code_filiere
+from infirmerie.erreurs import DonneeInvalide, ErreurMetier, PatientInconnu
+from infirmerie.modeles import (
+    NIVEAUX,
+    CategoriePatient,
+    Consultation,
+    Patient,
+    StatutConsultation,
+    StatutPatient,
+    code_filiere,
+)
 from infirmerie.ui.base import EcranBase
 from infirmerie.ui.contexte import Contexte
+from infirmerie.ui.formatage import formater_date, formater_date_heure, libelle_issue
 
 _COLONNES: Final = (
     "Matricule",
@@ -41,6 +50,10 @@ _CATEGORIES: Final = {
     CategoriePatient.PERSONNEL: "Personnel",
 }
 _STATUTS: Final = {StatutPatient.ACTIF: "Actif", StatutPatient.INACTIF: "Inactif"}
+_STATUTS_CONSULTATION: Final = {
+    StatutConsultation.ACTIVE: "Active",
+    StatutConsultation.ANNULEE: "Annulée",
+}
 _EXEMPLES_MATRICULE: Final = {
     CategoriePatient.ETUDIANT: "INF-2304096",
     CategoriePatient.PERSONNEL: "PER-2304011",
@@ -102,6 +115,12 @@ class EcranPatients(EcranBase):
         if evenement.input.id == "champ-recherche":
             self._page = 1
             self.recharger()
+
+    def on_data_table_row_selected(self, evenement: DataTable.RowSelected) -> None:
+        """Entrée sur une ligne ouvre le dossier du patient."""
+        if evenement.data_table.id == "table-patients" and evenement.row_key.value is not None:
+            patient_id = int(evenement.row_key.value)
+            self.app.push_screen(EcranDossierPatient(self.contexte, patient_id))
 
     def action_nouveau(self) -> None:
         """Ouvre le formulaire d'un nouveau patient."""
@@ -260,6 +279,98 @@ class FormulairePatient(EcranBase):
             return
         self.notify("Patient enregistré.")
         self.app.pop_screen()
+
+
+class EcranDossierPatient(EcranBase):
+    """Dossier d'un patient : identité, synthèse et historique de ses consultations."""
+
+    TITRE = "Dossier patient"
+    BINDINGS: ClassVar[list[BindingType]] = [
+        Binding("e", "modifier", "Modifier"),
+        Binding("c", "consultation", "Nouvelle consultation"),
+    ]
+
+    def __init__(self, contexte: Contexte, patient_id: int) -> None:
+        """Garde l'id du patient ; le dossier est lu à l'affichage.
+
+        Args:
+            contexte: Services et agent connecté.
+            patient_id: Id du patient dont on ouvre le dossier.
+        """
+        super().__init__(contexte)
+        self._patient_id = patient_id
+        self._patient: Patient | None = None
+
+    def composer_contenu(self) -> ComposeResult:
+        """Place l'identité, la synthèse et le tableau de l'historique."""
+        yield Static("", id="identite", markup=False)
+        yield Static("", id="synthese", markup=False)
+        historique: DataTable[Text] = DataTable(id="table-historique", cursor_type="row")
+        historique.add_columns("Date", "Motif", "Issue", "Statut")
+        yield historique
+
+    def on_screen_resume(self) -> None:
+        """Relit le dossier à l'ouverture et au retour du formulaire."""
+        self.recharger()
+
+    def recharger(self) -> None:
+        """Lit le patient et ses consultations ; un patient inconnu ferme le dossier."""
+        registre = self.contexte.registre
+        try:
+            patient = registre.patients.consulter(self._patient_id)
+            consultations = registre.consultations.historique(self._patient_id)
+        except PatientInconnu as erreur:
+            self.notify(str(erreur), severity="error")
+            self.app.pop_screen()
+            return
+        except (ErreurMetier, ValueError) as erreur:
+            self.afficher_erreur(erreur)
+            return
+        self.effacer_erreur()
+        self._patient = patient
+        self.query_one("#identite", Static).update(_identite(patient))
+        self.query_one("#synthese", Static).update(_synthese(consultations))
+        historique: DataTable[Text] = self.query_one("#table-historique", DataTable)
+        historique.clear()
+        for consultation in consultations:
+            historique.add_row(
+                Text(formater_date_heure(consultation.date_heure)),
+                Text(consultation.motif),
+                Text(libelle_issue(consultation.issue)),
+                Text(_STATUTS_CONSULTATION[consultation.statut]),
+                key=str(consultation.id),
+            )
+
+    def action_modifier(self) -> None:
+        """Ouvre le formulaire prérempli du patient."""
+        if self._patient is not None:
+            self.app.push_screen(FormulairePatient(self.contexte, self._patient))
+
+    def action_consultation(self) -> None:
+        """La nouvelle consultation arrive avec l'écran Consultations (feat/ui-consultations)."""
+        self.notify("La saisie d'une consultation sera disponible prochainement.")
+
+
+def _identite(patient: Patient) -> str:
+    """Identité du patient sur quatre lignes."""
+    return (
+        f"{patient.nom_complet} · {patient.matricule}\n"
+        f"{_CATEGORIES[patient.categorie]} · {patient.rattachement} · "
+        f"{_STATUTS[patient.statut]}\n"
+        f"Téléphone : {patient.telephone or 'non renseigné'} · "
+        f"Contact d'urgence : {patient.contact_urgence or 'non renseigné'}\n"
+        f"Informations : {patient.informations or 'aucune'}"
+    )
+
+
+def _synthese(consultations: list[Consultation]) -> str:
+    """« Aucune consultation. » ou « 2 consultations · dernière le 26/11/2026 »."""
+    if not consultations:
+        return "Aucune consultation."
+    nombre = len(consultations)
+    libelle = "consultation" if nombre == 1 else "consultations"
+    derniere = formater_date(consultations[0].date_heure.date())
+    return f"{nombre} {libelle} · dernière le {derniere}"
 
 
 def _ligne(libelle: str, champ: Widget, identifiant: str | None = None) -> Horizontal:

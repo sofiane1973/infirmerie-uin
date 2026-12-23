@@ -5,10 +5,10 @@ import asyncio
 import pytest
 from textual.widgets import Button, DataTable, Input, Static
 
-from infirmerie.affichage import InfirmerieApp
-from infirmerie.modeles import CategoriePatient, Patient
+from infirmerie.affichage import EcranAccueil, InfirmerieApp
+from infirmerie.modeles import CategoriePatient, Consultation, Patient
 from infirmerie.services import Registre
-from infirmerie.ui.ecrans_patients import EcranPatients, FormulairePatient
+from infirmerie.ui.ecrans_patients import EcranDossierPatient, EcranPatients, FormulairePatient
 
 
 @pytest.mark.usefixtures("patient_amina", "patient_personnel")
@@ -187,3 +187,78 @@ def test_formulaire_modifie_le_patient(registre: Registre, patient_amina: Patien
 
     assert patient_amina.id is not None
     assert registre.patients.consulter(patient_amina.id).telephone == "+227 90 12 34 56"
+
+
+@pytest.mark.usefixtures("patient_amina")
+def test_entree_ouvre_le_dossier(registre: Registre) -> None:
+    """Entrée sur la ligne d'Amina ouvre son dossier."""
+
+    async def scenario() -> None:
+        app = InfirmerieApp(registre, agent="Aïssata Maïga")
+        async with app.run_test() as pilote:
+            app.ouvrir_entree(2)
+            await pilote.pause()
+            app.screen.query_one("#table-patients", DataTable).focus()
+
+            await pilote.press("enter")
+            await pilote.pause()
+
+            assert isinstance(app.screen, EcranDossierPatient)
+
+    asyncio.run(scenario())
+
+
+def test_dossier_affiche_l_historique(
+    registre: Registre, patient_amina: Patient, consultation_amina: Consultation
+) -> None:
+    """Avec consultation_amina, l'historique contient une ligne « Céphalées »."""
+    assert patient_amina.id is not None
+    patient_id = patient_amina.id
+
+    async def scenario() -> None:
+        app = InfirmerieApp(registre, agent="Aïssata Maïga")
+        async with app.run_test() as pilote:
+            app.push_screen(EcranDossierPatient(app.contexte, patient_id))
+            await pilote.pause()
+
+            historique = app.screen.query_one("#table-historique", DataTable)
+            assert historique.row_count == 1
+            assert str(historique.get_row_at(0)[1]) == consultation_amina.motif
+            synthese = app.screen.query_one("#synthese", Static)
+            assert str(synthese.content) == "1 consultation · dernière le 26/11/2026"
+
+    asyncio.run(scenario())
+
+
+def test_dossier_patient_inconnu_se_ferme(registre: Registre) -> None:
+    """Le dossier d'un id inexistant se referme et l'accueil revient."""
+
+    async def scenario() -> None:
+        app = InfirmerieApp(registre, agent="Aïssata Maïga")
+        async with app.run_test() as pilote:
+            app.push_screen(EcranDossierPatient(app.contexte, 999))
+            await pilote.pause()
+
+            assert isinstance(app.screen, EcranAccueil)
+
+    asyncio.run(scenario())
+
+
+def test_touche_e_modifie_depuis_le_dossier(registre: Registre, patient_amina: Patient) -> None:
+    """E dans le dossier ouvre le formulaire prérempli du patient."""
+    assert patient_amina.id is not None
+    patient_id = patient_amina.id
+
+    async def scenario() -> None:
+        app = InfirmerieApp(registre, agent="Aïssata Maïga")
+        async with app.run_test() as pilote:
+            app.push_screen(EcranDossierPatient(app.contexte, patient_id))
+            await pilote.pause()
+
+            await pilote.press("e")
+            await pilote.pause()
+
+            assert isinstance(app.screen, FormulairePatient)
+            assert app.screen.query_one("#champ-matricule", Input).value == "INF-2304096"
+
+    asyncio.run(scenario())
