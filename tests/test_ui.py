@@ -4,9 +4,9 @@ import asyncio
 from datetime import date, datetime
 
 import pytest
-from textual.widgets import ListView
+from textual.widgets import Input, ListView, Static
 
-from infirmerie.affichage import EcranAccueil, EcranAVenir, InfirmerieApp
+from infirmerie.affichage import EcranAccueil, EcranAVenir, EcranDemarrage, InfirmerieApp
 from infirmerie.erreurs import DonneeInvalide
 from infirmerie.modeles import IssueConsultation
 from infirmerie.services import Registre
@@ -78,5 +78,68 @@ def test_echap_revient_a_l_accueil(registre: Registre) -> None:
             await pilote.press("escape")
             await pilote.pause()
             assert isinstance(app.screen, EcranAccueil)
+
+    asyncio.run(scenario())
+
+
+def _texte(app: InfirmerieApp, selecteur: str) -> str:
+    """Texte affiché par le Static choisi dans l'écran courant."""
+    return str(app.screen.query_one(selecteur, Static).content)
+
+
+def test_demarrage_refuse_un_nom_vide(registre: Registre) -> None:
+    """Valider sans nom affiche le message et reste sur l'écran de démarrage."""
+
+    async def scenario() -> None:
+        app = InfirmerieApp(registre)
+        async with app.run_test() as pilote:
+            await pilote.pause()
+            await pilote.click("#commencer")
+            await pilote.pause()
+            assert isinstance(app.screen, EcranDemarrage)
+            assert _texte(app, "#erreur") == "Saisissez votre nom pour commencer."
+
+    asyncio.run(scenario())
+
+
+def test_demarrage_avec_un_nom_ouvre_l_accueil(registre: Registre) -> None:
+    """Un nom saisi est rangé dans le contexte et l'accueil s'affiche."""
+
+    async def scenario() -> None:
+        app = InfirmerieApp(registre)
+        async with app.run_test() as pilote:
+            await pilote.pause()
+            app.screen.query_one("#champ-agent", Input).value = "  Aïssata Maïga "
+            await pilote.click("#commencer")
+            await pilote.pause()
+            assert isinstance(app.screen, EcranAccueil)
+            assert app.contexte.agent == "Aïssata Maïga"
+
+    asyncio.run(scenario())
+
+
+def test_accueil_affiche_l_agent(registre: Registre) -> None:
+    """Avec l'agent fourni, le bandeau de l'accueil porte son nom et la date du jour."""
+
+    async def scenario() -> None:
+        app = InfirmerieApp(registre, agent="Aïssata Maïga")
+        async with app.run_test() as pilote:
+            await pilote.pause()
+            assert _texte(app, "#bandeau") == "Accueil · 26/11/2026 · Agent : Aïssata Maïga"
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.usefixtures("lots_paracetamol", "consultation_amina")
+def test_accueil_resume_du_jour(registre: Registre) -> None:
+    """Une consultation aujourd'hui et le lot PARA-24X périmé apparaissent dans le résumé."""
+
+    async def scenario() -> None:
+        app = InfirmerieApp(registre, agent="Aïssata Maïga")
+        async with app.run_test() as pilote:
+            await pilote.pause()
+            resume = _texte(app, "#resume")
+            assert "Consultations du jour : 1" in resume
+            assert "Lots périmés : 1" in resume
 
     asyncio.run(scenario())

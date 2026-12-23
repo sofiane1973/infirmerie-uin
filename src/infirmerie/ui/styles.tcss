@@ -22,3 +22,28 @@
     padding: 0 1;
     color: $error;
 }
+
+EcranDemarrage {
+    align: center middle;
+}
+
+#cadre-demarrage {
+    width: 50;
+    height: auto;
+    padding: 1 2;
+    border: round $primary;
+}
+
+#titre-demarrage {
+    text-style: bold;
+    margin-bottom: 1;
+}
+
+#commencer {
+    margin-top: 1;
+}
+
+#raccourcis {
+    margin-top: 1;
+    color: $text-muted;
+}

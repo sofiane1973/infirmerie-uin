@@ -1,21 +1,40 @@
-"""Point d'entrée provisoire, remplacé par l'application complète en A5.3.
+"""Point d'entrée : ouvre la base, construit les services et lance l'interface.
 
-``print`` est interdit dans le projet : le message s'affiche donc avec une petite application
-Textual, ce qui vérifie en même temps que Textual fonctionne.
+La base est le fichier indiqué par la variable d'environnement INFIRMERIE_DB, sinon
+data/infirmerie.db. Le journal est écrit dans logs/infirmerie.log, jamais à l'écran.
 """
 
-from textual.app import App, ComposeResult
-from textual.widgets import Static
+import logging
+import os
+from pathlib import Path
+from typing import Final
+
+from infirmerie.affichage import InfirmerieApp
+from infirmerie.horloge import HorlogeSysteme
+from infirmerie.services import creer_registre
+from infirmerie.stockage import DepotSqlite
+
+BASE_PAR_DEFAUT: Final = "data/infirmerie.db"
+FICHIER_JOURNAL: Final = Path("logs/infirmerie.log")
+FORMAT_JOURNAL: Final = "%(asctime)s %(levelname)s %(name)s %(message)s"
 
 
-class AppProvisoire(App[None]):
-    """Application minimale affichée tant que l'interface n'est pas écrite."""
-
-    def compose(self) -> ComposeResult:
-        """Affiche le message provisoire."""
-        yield Static("Infirmerie UIN : en construction.")
+def _configurer_journal() -> None:
+    """Envoie le journal de l'application dans logs/infirmerie.log."""
+    FICHIER_JOURNAL.parent.mkdir(parents=True, exist_ok=True)
+    logging.basicConfig(
+        filename=FICHIER_JOURNAL, encoding="utf-8", level=logging.INFO, format=FORMAT_JOURNAL
+    )
 
 
 def main() -> None:
-    """Lance l'application provisoire (Ctrl+Q pour quitter)."""
-    AppProvisoire().run()
+    """Ouvre la base, crée le schéma au besoin et lance l'application (Ctrl+Q pour quitter)."""
+    _configurer_journal()
+    chemin = Path(os.environ.get("INFIRMERIE_DB", BASE_PAR_DEFAUT))
+    chemin.parent.mkdir(parents=True, exist_ok=True)
+    depot = DepotSqlite(chemin)
+    try:
+        depot.creer_schema()
+        InfirmerieApp(creer_registre(depot, HorlogeSysteme())).run()
+    finally:
+        depot.fermer()
