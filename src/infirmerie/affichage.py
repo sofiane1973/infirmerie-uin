@@ -18,6 +18,7 @@ from infirmerie.modeles import Alerte, NiveauAlerte
 from infirmerie.services import JOURS_ALERTE_DEFAUT, Registre
 from infirmerie.ui.base import ENTREES_MENU, EcranBase
 from infirmerie.ui.contexte import Contexte
+from infirmerie.ui.ecrans_patients import EcranPatients
 
 _AIDE: Final = "F1 : aide · Échap : retour · Ctrl+Q : quitter · Entrée : ouvrir l'entrée du menu"
 
@@ -120,7 +121,7 @@ class EcranAVenir(EcranBase):
 
 ECRANS_DU_MENU: Final[tuple[type[EcranBase], ...]] = (
     EcranAccueil,  # 1 Accueil (A)
-    EcranAVenir,  # 2 Patients : EcranPatients (A, feat/ui-patients)
+    EcranPatients,  # 2 Patients (A)
     EcranAVenir,  # 3 Consultations : EcranConsultations (A, feat/ui-consultations)
     EcranAVenir,  # 4 Délivrances : EcranDelivrances (B)
     EcranAVenir,  # 5 Médicaments : EcranMedicaments (B)
