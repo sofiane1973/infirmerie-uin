@@ -47,3 +47,30 @@ EcranDemarrage {
     margin-top: 1;
     color: $text-muted;
 }
+
+.ligne {
+    height: auto;
+}
+
+.ligne Label {
+    width: 20;
+    padding: 1 1 0 0;
+}
+
+.ligne Input, .ligne Select {
+    width: 1fr;
+}
+
+#aide-matricule {
+    padding-left: 20;
+    color: $text-muted;
+}
+
+#boutons {
+    height: auto;
+    margin-top: 1;
+}
+
+#boutons Button {
+    margin-right: 2;
+}
