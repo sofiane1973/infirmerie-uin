@@ -6,8 +6,17 @@ import pytest
 
 from infirmerie.erreurs import DonneeInvalide
 from infirmerie.horloge import HorlogeFixe
-from infirmerie.modeles import Dosage, EtatLot, Lot, Medicament, NiveauAlerte
-from infirmerie.services import AlerteService
+from infirmerie.modeles import (
+    CategoriePatient,
+    Dosage,
+    EtatLot,
+    IssueConsultation,
+    Lot,
+    Medicament,
+    NiveauAlerte,
+    Patient,
+)
+from infirmerie.services import AlerteService, Registre
 from infirmerie.stockage import DepotSqlite
 
 
@@ -124,3 +133,17 @@ def test_marquer_perimes_passe_a_expired(
     assert relu is not None
     assert relu.etat == EtatLot.EXPIRED
     assert alertes.marquer_perimes("Aïssata Maïga") == 0
+
+
+def test_registre_partage_le_meme_depot(registre: Registre) -> None:
+    """Un patient ajouté par registre.patients est connu de registre.consultations."""
+    patient = registre.patients.ajouter(
+        Patient("PER-2304011", "Garba", "Hamani", CategoriePatient.PERSONNEL, fonction="Vigile")
+    )
+    assert patient.id is not None
+
+    consultation = registre.consultations.creer(
+        patient.id, "Douleur au dos", IssueConsultation.MEDICAMENT, "Aïssata Maïga"
+    )
+
+    assert [c.id for c in registre.consultations.historique(patient.id)] == [consultation.id]

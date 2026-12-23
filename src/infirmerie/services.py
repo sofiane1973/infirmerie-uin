@@ -389,6 +389,47 @@ def _trier_par_lot(alertes: list[Alerte]) -> list[Alerte]:
     return sorted(alertes, key=lambda alerte: (alerte.medicament, alerte.date_peremption))
 
 
+@dataclass(frozen=True)
+class Registre:
+    """Tous les services de l'application, construits sur le même dépôt et la même horloge.
+
+    Le champ delivrances (DelivranceService) est ajouté par B dans feat/delivrance
+    (contrat v1.2).
+
+    Attributes:
+        horloge: Horloge partagée par les services.
+        patients: Service des patients.
+        consultations: Service des consultations.
+        catalogue: Service des médicaments et des lots.
+        alertes: Service des alertes.
+    """
+
+    horloge: Horloge
+    patients: PatientService
+    consultations: ConsultationService
+    catalogue: CatalogueService
+    alertes: AlerteService
+
+
+def creer_registre(depot: DepotAbstrait, horloge: Horloge) -> Registre:
+    """Construit tous les services sur le même dépôt et la même horloge.
+
+    Args:
+        depot: Dépôt partagé par les services.
+        horloge: Horloge partagée par les services.
+
+    Returns:
+        Le registre des services.
+    """
+    return Registre(
+        horloge=horloge,
+        patients=PatientService(depot, horloge),
+        consultations=ConsultationService(depot, horloge),
+        catalogue=CatalogueService(depot, horloge),
+        alertes=AlerteService(depot, horloge),
+    )
+
+
 # --- Personne B ---
 
 
