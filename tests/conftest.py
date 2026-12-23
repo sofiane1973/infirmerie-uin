@@ -7,7 +7,8 @@ from pathlib import Path
 import pytest
 
 from infirmerie.horloge import HorlogeFixe
-from infirmerie.modeles import Conditionnement, Dosage, Lot, Medicament
+from infirmerie.modeles import CategoriePatient, Conditionnement, Dosage, Lot, Medicament, Patient
+from infirmerie.services import PatientService
 from infirmerie.stockage import DepotSqlite
 
 
@@ -27,6 +28,28 @@ def depot(tmp_path: Path) -> Iterator[DepotSqlite]:
 
 
 # --- Personne A ---
+@pytest.fixture
+def patient_amina(depot: DepotSqlite, horloge: HorlogeFixe) -> Patient:
+    """Étudiante enregistrée : INF-2304096, Amina Ibrahim, Informatique, L2."""
+    return PatientService(depot, horloge).ajouter(
+        Patient(
+            "INF-2304096",
+            "Ibrahim",
+            "Amina",
+            CategoriePatient.ETUDIANT,
+            filiere="Informatique",
+            niveau="L2",
+        )
+    )
+
+
+@pytest.fixture
+def patient_personnel(depot: DepotSqlite, horloge: HorlogeFixe) -> Patient:
+    """Personnel enregistré : PER-2304011, Hamani Garba, Vigile."""
+    return PatientService(depot, horloge).ajouter(
+        Patient("PER-2304011", "Garba", "Hamani", CategoriePatient.PERSONNEL, fonction="Vigile")
+    )
+
 
 # --- Personne B ---
 

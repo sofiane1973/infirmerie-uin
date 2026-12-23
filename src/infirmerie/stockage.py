@@ -8,19 +8,43 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Final
 
-from infirmerie.erreurs import Introuvable
+from infirmerie.erreurs import Introuvable, PatientInconnu
 from infirmerie.modeles import (
+    CategoriePatient,
     Conditionnement,
     Dosage,
     EtatLot,
     Lot,
     Medicament,
     MouvementStock,
+    Patient,
+    StatutPatient,
     TypeMouvement,
 )
 
 SCHEMA: Final[tuple[str, ...]] = (
     # --- Personne A ---
+    """
+    CREATE TABLE IF NOT EXISTS patient (
+        id INTEGER PRIMARY KEY,
+        matricule TEXT NOT NULL UNIQUE,
+        nom TEXT NOT NULL CHECK (length(trim(nom)) > 0),
+        prenom TEXT NOT NULL CHECK (length(trim(prenom)) > 0),
+        categorie TEXT NOT NULL CHECK (categorie IN ('ETUDIANT', 'PERSONNEL')),
+        filiere TEXT,
+        niveau TEXT
+            CHECK (niveau IS NULL OR niveau IN ('L1', 'L2', 'L3', 'M1', 'M2')),
+        fonction TEXT,
+        statut TEXT NOT NULL DEFAULT 'ACTIF' CHECK (statut IN ('ACTIF', 'INACTIF')),
+        telephone TEXT,
+        contact_urgence TEXT,
+        informations TEXT,
+        CHECK (categorie <> 'ETUDIANT' OR (filiere IS NOT NULL
+               AND niveau IS NOT NULL AND fonction IS NULL)),
+        CHECK (categorie <> 'PERSONNEL' OR (matricule LIKE 'PER-%'
+               AND fonction IS NOT NULL AND filiere IS NULL AND niveau IS NULL))
+    )
+    """,
     # --- Personne B ---
     """
     CREATE TABLE IF NOT EXISTS medicament (
@@ -93,6 +117,52 @@ class DepotAbstrait(ABC):
         """Ferme la connexion à la base."""
 
     # --- Personne A ---
+    @abstractmethod
+    def ajouter_patient(self, patient: Patient) -> Patient:
+        """Enregistre un nouveau patient.
+
+        Args:
+            patient: Patient à enregistrer, encore sans id.
+
+        Returns:
+            Le même patient, complété de son id.
+        """
+
+    @abstractmethod
+    def modifier_patient(self, patient: Patient) -> None:
+        """Enregistre les nouvelles valeurs d'un patient existant.
+
+        Args:
+            patient: Patient modifié, avec son id.
+
+        Raises:
+            PatientInconnu: Si aucun patient ne porte cet id.
+        """
+
+    @abstractmethod
+    def trouver_patient(self, patient_id: int) -> Patient | None:
+        """Renvoie le patient qui porte cet id, ou None."""
+
+    @abstractmethod
+    def trouver_patient_par_matricule(self, matricule: str) -> Patient | None:
+        """Renvoie le patient qui porte ce matricule, ou None."""
+
+    @abstractmethod
+    def rechercher_patients(self, texte: str, limite: int, decalage: int) -> list[Patient]:
+        """Renvoie une page de patients dont le matricule, le nom ou le prénom contient le texte.
+
+        Args:
+            texte: Morceau de matricule, de nom ou de prénom ; un texte vide trouve tout le monde.
+            limite: Nombre maximal de patients renvoyés.
+            decalage: Nombre de patients à sauter avant la page.
+
+        Returns:
+            Les patients triés par nom, puis par prénom.
+        """
+
+    @abstractmethod
+    def compter_patients(self, texte: str) -> int:
+        """Compte les patients que ``rechercher_patients`` trouverait avec ce texte."""
 
     # --- Personne B ---
 
@@ -184,6 +254,107 @@ class DepotSqlite(DepotAbstrait):
             self._cx.execute("COMMIT" if reussi else "ROLLBACK")
 
     # --- Personne A ---
+    @staticmethod
+    def _vers_patient(ligne: sqlite3.Row) -> Patient:
+        """Convertit une ligne de la table patient en objet Patient."""
+        return Patient(
+            ligne["matricule"],
+            ligne["nom"],
+            ligne["prenom"],
+            CategoriePatient(ligne["categorie"]),
+            filiere=ligne["filiere"],
+            niveau=ligne["niveau"],
+            fonction=ligne["fonction"],
+            statut=StatutPatient(ligne["statut"]),
+            telephone=ligne["telephone"],
+            contact_urgence=ligne["contact_urgence"],
+            informations=ligne["informations"],
+            id=ligne["id"],
+        )
+
+    @staticmethod
+    def _valeurs_patient(patient: Patient) -> tuple[str | None, ...]:
+        """Renvoie les onze valeurs d'un patient, dans l'ordre des colonnes de la table."""
+        return (
+            patient.matricule,
+            patient.nom,
+            patient.prenom,
+            patient.categorie.value,
+            patient.filiere,
+            patient.niveau,
+            patient.fonction,
+            patient.statut.value,
+            patient.telephone,
+            patient.contact_urgence,
+            patient.informations,
+        )
+
+    def ajouter_patient(self, patient: Patient) -> Patient:
+        """Insère le patient et lui donne l'id choisi par la base."""
+        curseur = self._cx.execute(
+            """
+            INSERT INTO patient (matricule, nom, prenom, categorie, filiere, niveau,
+                fonction, statut, telephone, contact_urgence, informations)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            self._valeurs_patient(patient),
+        )
+        patient.id = curseur.lastrowid
+        return patient
+
+    def modifier_patient(self, patient: Patient) -> None:
+        """Remplace toutes les valeurs du patient qui porte cet id."""
+        curseur = self._cx.execute(
+            """
+            UPDATE patient
+            SET matricule = ?, nom = ?, prenom = ?, categorie = ?, filiere = ?, niveau = ?,
+                fonction = ?, statut = ?, telephone = ?, contact_urgence = ?, informations = ?
+            WHERE id = ?
+            """,
+            (*self._valeurs_patient(patient), patient.id),
+        )
+        if curseur.rowcount == 0:
+            raise PatientInconnu("Patient inconnu : enregistrez-le d'abord.")
+
+    def trouver_patient(self, patient_id: int) -> Patient | None:
+        """Lit le patient qui porte cet id."""
+        ligne = self._cx.execute("SELECT * FROM patient WHERE id = ?", (patient_id,)).fetchone()
+        return None if ligne is None else self._vers_patient(ligne)
+
+    def trouver_patient_par_matricule(self, matricule: str) -> Patient | None:
+        """Lit le patient qui porte ce matricule."""
+        ligne = self._cx.execute(
+            "SELECT * FROM patient WHERE matricule = ?", (matricule,)
+        ).fetchone()
+        return None if ligne is None else self._vers_patient(ligne)
+
+    def rechercher_patients(self, texte: str, limite: int, decalage: int) -> list[Patient]:
+        """Cherche le texte dans le matricule, le nom et le prénom, par page."""
+        lignes = self._cx.execute(
+            """
+            SELECT * FROM patient
+            WHERE matricule LIKE '%' || ? || '%'
+               OR nom LIKE '%' || ? || '%'
+               OR prenom LIKE '%' || ? || '%'
+            ORDER BY nom, prenom, id
+            LIMIT ? OFFSET ?
+            """,
+            (texte, texte, texte, limite, decalage),
+        ).fetchall()
+        return [self._vers_patient(ligne) for ligne in lignes]
+
+    def compter_patients(self, texte: str) -> int:
+        """Compte les patients dont le matricule, le nom ou le prénom contient le texte."""
+        ligne = self._cx.execute(
+            """
+            SELECT COUNT(*) FROM patient
+            WHERE matricule LIKE '%' || ? || '%'
+               OR nom LIKE '%' || ? || '%'
+               OR prenom LIKE '%' || ? || '%'
+            """,
+            (texte, texte, texte),
+        ).fetchone()
+        return int(ligne[0])
 
     # --- Personne B ---
 
