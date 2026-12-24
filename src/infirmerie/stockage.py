@@ -13,15 +13,20 @@ from infirmerie.erreurs import Introuvable, PatientInconnu
 from infirmerie.modeles import (
     CategoriePatient,
     Conditionnement,
+    Consultation,
     Delivrance,
     Dosage,
     EtatLot,
+    IssueConsultation,
     LigneDelivrance,
     LigneHistoriqueDelivrance,
     Lot,
     Medicament,
     MouvementStock,
+    Orientation,
     Patient,
+    PremiersSoins,
+    StatutConsultation,
     StatutPatient,
     TypeMouvement,
 )
@@ -47,6 +52,39 @@ SCHEMA: Final[tuple[str, ...]] = (
                AND niveau IS NOT NULL AND fonction IS NULL)),
         CHECK (categorie <> 'PERSONNEL' OR (matricule LIKE 'PER-%'
                AND fonction IS NOT NULL AND filiere IS NULL AND niveau IS NULL))
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS consultation (
+        id INTEGER PRIMARY KEY,
+        patient_id INTEGER NOT NULL REFERENCES patient(id),
+        date_heure TEXT NOT NULL,
+        motif TEXT NOT NULL CHECK (length(trim(motif)) BETWEEN 1 AND 200),
+        observations TEXT,
+        issue TEXT NOT NULL
+            CHECK (issue IN ('MEDICAMENT', 'PREMIERS_SOINS', 'ORIENTATION')),
+        agent TEXT NOT NULL,
+        statut TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (statut IN ('ACTIVE', 'ANNULEE')),
+        motif_annulation TEXT,
+        CHECK (statut = 'ACTIVE' OR motif_annulation IS NOT NULL)
+    )
+    """,
+    """
+    CREATE INDEX IF NOT EXISTS idx_consultation_patient
+        ON consultation (patient_id, date_heure)
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS premiers_soins (
+        consultation_id INTEGER PRIMARY KEY REFERENCES consultation(id),
+        description TEXT NOT NULL CHECK (length(trim(description)) > 0)
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS orientation (
+        consultation_id INTEGER PRIMARY KEY REFERENCES consultation(id),
+        etablissement TEXT NOT NULL CHECK (length(trim(etablissement)) > 0),
+        date_orientation TEXT,
+        consigne TEXT
     )
     """,
     # --- Personne B ---
@@ -188,6 +226,29 @@ class DepotAbstrait(ABC):
     @abstractmethod
     def compter_patients(self, texte: str) -> int:
         """Compte les patients que ``rechercher_patients`` trouverait avec ce texte."""
+
+    @abstractmethod
+    def ajouter_consultation(self, consultation: Consultation) -> Consultation:
+        """Enregistre une consultation et le détail de son issue.
+
+        Args:
+            consultation: Consultation à enregistrer, encore sans id.
+
+        Returns:
+            La même consultation, complétée de son id.
+        """
+
+    @abstractmethod
+    def trouver_consultation(self, consultation_id: int) -> Consultation | None:
+        """Renvoie la consultation qui porte cet id, avec son détail, ou None."""
+
+    @abstractmethod
+    def consultations_du_patient(self, patient_id: int) -> list[Consultation]:
+        """Renvoie les consultations d'un patient, la plus récente d'abord."""
+
+    @abstractmethod
+    def consultations_entre(self, debut: date, fin: date) -> list[Consultation]:
+        """Renvoie les consultations du jour ``debut`` au jour ``fin`` inclus, dans l'ordre."""
 
     # --- Personne B ---
 
@@ -392,6 +453,113 @@ class DepotSqlite(DepotAbstrait):
             (texte, texte, texte),
         ).fetchone()
         return int(ligne[0])
+
+    _SELECT_CONSULTATION: Final = """
+        SELECT c.*, ps.description, o.etablissement, o.date_orientation, o.consigne
+        FROM consultation AS c
+        LEFT JOIN premiers_soins AS ps ON ps.consultation_id = c.id
+        LEFT JOIN orientation AS o ON o.consultation_id = c.id
+    """
+
+    @staticmethod
+    def _vers_consultation(ligne: sqlite3.Row) -> Consultation:
+        """Convertit une ligne de la jointure en Consultation, avec le détail de son issue."""
+        issue = IssueConsultation(ligne["issue"])
+        detail: PremiersSoins | Orientation | None = None
+        if issue == IssueConsultation.PREMIERS_SOINS:
+            detail = PremiersSoins(ligne["description"])
+        elif issue == IssueConsultation.ORIENTATION:
+            date_orientation = ligne["date_orientation"]
+            detail = Orientation(
+                ligne["etablissement"],
+                None if date_orientation is None else date.fromisoformat(date_orientation),
+                ligne["consigne"],
+            )
+        return Consultation(
+            ligne["patient_id"],
+            datetime.fromisoformat(ligne["date_heure"]),
+            ligne["motif"],
+            issue,
+            ligne["agent"],
+            observations=ligne["observations"],
+            detail=detail,
+            statut=StatutConsultation(ligne["statut"]),
+            motif_annulation=ligne["motif_annulation"],
+            id=ligne["id"],
+        )
+
+    def ajouter_consultation(self, consultation: Consultation) -> Consultation:
+        """Insère la consultation, puis son détail de premiers soins ou d'orientation."""
+        curseur = self._cx.execute(
+            """
+            INSERT INTO consultation (patient_id, date_heure, motif, observations, issue,
+                agent, statut, motif_annulation)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                consultation.patient_id,
+                consultation.date_heure.isoformat(timespec="seconds"),
+                consultation.motif,
+                consultation.observations,
+                consultation.issue.value,
+                consultation.agent,
+                consultation.statut.value,
+                consultation.motif_annulation,
+            ),
+        )
+        consultation.id = curseur.lastrowid
+        detail = consultation.detail
+        if isinstance(detail, PremiersSoins):
+            self._cx.execute(
+                "INSERT INTO premiers_soins (consultation_id, description) VALUES (?, ?)",
+                (consultation.id, detail.description),
+            )
+        elif isinstance(detail, Orientation):
+            self._cx.execute(
+                """
+                INSERT INTO orientation (consultation_id, etablissement, date_orientation,
+                    consigne)
+                VALUES (?, ?, ?, ?)
+                """,
+                (
+                    consultation.id,
+                    detail.etablissement,
+                    None
+                    if detail.date_orientation is None
+                    else detail.date_orientation.isoformat(),
+                    detail.consigne,
+                ),
+            )
+        return consultation
+
+    def trouver_consultation(self, consultation_id: int) -> Consultation | None:
+        """Lit la consultation qui porte cet id, avec son détail."""
+        ligne = self._cx.execute(
+            self._SELECT_CONSULTATION + "WHERE c.id = ?", (consultation_id,)
+        ).fetchone()
+        return None if ligne is None else self._vers_consultation(ligne)
+
+    def consultations_du_patient(self, patient_id: int) -> list[Consultation]:
+        """Lit les consultations d'un patient, la plus récente d'abord."""
+        lignes = self._cx.execute(
+            self._SELECT_CONSULTATION
+            + "WHERE c.patient_id = ? ORDER BY c.date_heure DESC, c.id DESC",
+            (patient_id,),
+        ).fetchall()
+        return [self._vers_consultation(ligne) for ligne in lignes]
+
+    def consultations_entre(self, debut: date, fin: date) -> list[Consultation]:
+        """Lit les consultations entre deux jours inclus, de la plus ancienne à la plus récente.
+
+        ``date_heure`` est un texte comme « 2026-11-26T10:18:00 » : on garde ce qui est
+        supérieur ou égal au jour ``debut`` et strictement inférieur au lendemain de ``fin``.
+        """
+        lignes = self._cx.execute(
+            self._SELECT_CONSULTATION
+            + "WHERE c.date_heure >= ? AND c.date_heure < ? ORDER BY c.date_heure, c.id",
+            (debut.isoformat(), (fin + timedelta(days=1)).isoformat()),
+        ).fetchall()
+        return [self._vers_consultation(ligne) for ligne in lignes]
 
     # --- Personne B ---
 

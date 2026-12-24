@@ -7,8 +7,17 @@ from pathlib import Path
 import pytest
 
 from infirmerie.horloge import HorlogeFixe
-from infirmerie.modeles import CategoriePatient, Conditionnement, Dosage, Lot, Medicament, Patient
-from infirmerie.services import PatientService
+from infirmerie.modeles import (
+    CategoriePatient,
+    Conditionnement,
+    Consultation,
+    Dosage,
+    IssueConsultation,
+    Lot,
+    Medicament,
+    Patient,
+)
+from infirmerie.services import ConsultationService, PatientService, Registre, creer_registre
 from infirmerie.stockage import DepotSqlite
 
 
@@ -49,6 +58,23 @@ def patient_personnel(depot: DepotSqlite, horloge: HorlogeFixe) -> Patient:
     return PatientService(depot, horloge).ajouter(
         Patient("PER-2304011", "Garba", "Hamani", CategoriePatient.PERSONNEL, fonction="Vigile")
     )
+
+
+@pytest.fixture
+def consultation_amina(
+    depot: DepotSqlite, horloge: HorlogeFixe, patient_amina: Patient
+) -> Consultation:
+    """Consultation d'Amina le 26/11/2026 à 10 h : « Céphalées », issue Médicament."""
+    assert patient_amina.id is not None
+    return ConsultationService(depot, horloge).creer(
+        patient_amina.id, "Céphalées", IssueConsultation.MEDICAMENT, "Aïssata Maïga"
+    )
+
+
+@pytest.fixture
+def registre(depot: DepotSqlite, horloge: HorlogeFixe) -> Registre:
+    """Tous les services sur la base temporaire, horloge au 26/11/2026 à 10 h."""
+    return creer_registre(depot, horloge)
 
 
 # --- Personne B ---

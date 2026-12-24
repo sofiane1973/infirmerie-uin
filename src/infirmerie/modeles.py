@@ -11,13 +11,14 @@ from datetime import date, datetime
 from enum import StrEnum
 from typing import Final
 
-from infirmerie.erreurs import DonneeInvalide, QuantiteInvalide, StockInsuffisant
+from infirmerie.erreurs import DonneeInvalide, MotifRequis, QuantiteInvalide, StockInsuffisant
 
 # --- Personne A ---
 NIVEAUX: Final = ("L1", "L2", "L3", "M1", "M2")
 MATRICULE_FORMAT: Final = r"^[A-Z]{3}-\d{7}$"
 PREFIXE_PERSONNEL: Final = "PER"
 NOM_LONGUEUR_MAX: Final = 60
+MOTIF_LONGUEUR_MAX: Final = 200
 
 
 def code_filiere(filiere: str) -> str:
@@ -276,6 +277,185 @@ class Patient:
             raise DonneeInvalide("Un membre du personnel n'a ni filière ni niveau.")
         if prefixe != PREFIXE_PERSONNEL:
             raise DonneeInvalide("Le matricule d'un membre du personnel doit commencer par PER-.")
+
+
+class IssueConsultation(StrEnum):
+    """Issue d'une consultation : médicament délivré, premiers soins ou orientation."""
+
+    MEDICAMENT = "MEDICAMENT"
+    PREMIERS_SOINS = "PREMIERS_SOINS"
+    ORIENTATION = "ORIENTATION"
+
+
+class StatutConsultation(StrEnum):
+    """Statut d'une consultation : une consultation annulée reste dans l'historique."""
+
+    ACTIVE = "ACTIVE"
+    ANNULEE = "ANNULEE"
+
+
+@dataclass(frozen=True)
+class PremiersSoins:
+    """Détail d'une consultation Premiers soins : les soins donnés sur place."""
+
+    description: str
+
+    def __post_init__(self) -> None:
+        """Retire les espaces autour de la description et refuse une description vide.
+
+        Raises:
+            DonneeInvalide: Si la description est vide.
+        """
+        description = self.description.strip()
+        if not description:
+            raise DonneeInvalide("Décrivez les premiers soins donnés.")
+        object.__setattr__(self, "description", description)
+
+
+@dataclass(frozen=True)
+class Orientation:
+    """Détail d'une consultation Orientation : l'établissement où le patient est envoyé."""
+
+    etablissement: str
+    date_orientation: date | None = None
+    consigne: str | None = None
+
+    def __post_init__(self) -> None:
+        """Retire les espaces autour des textes et refuse un établissement vide (RG18).
+
+        Raises:
+            DonneeInvalide: Si l'établissement est vide.
+        """
+        etablissement = self.etablissement.strip()
+        if not etablissement:
+            raise DonneeInvalide("Indiquez l'établissement d'orientation.")
+        object.__setattr__(self, "etablissement", etablissement)
+        object.__setattr__(self, "consigne", _texte_facultatif(self.consigne))
+
+
+class Consultation:
+    """Passage d'un patient à l'infirmerie : motif, issue et détail de l'issue.
+
+    L'issue et son détail ne changent plus après la création : ce sont des propriétés en
+    lecture seule. Le motif, l'agent et les observations sont des propriétés validées.
+    """
+
+    def __init__(
+        self,
+        patient_id: int,
+        date_heure: datetime,
+        motif: str,
+        issue: IssueConsultation,
+        agent: str,
+        observations: str | None = None,
+        detail: PremiersSoins | Orientation | None = None,
+        statut: StatutConsultation = StatutConsultation.ACTIVE,
+        motif_annulation: str | None = None,
+        id: int | None = None,
+    ) -> None:
+        """Crée une consultation et vérifie que le détail correspond à l'issue.
+
+        Raises:
+            DonneeInvalide: Si un champ est invalide ou si le détail ne correspond pas à l'issue.
+            MotifRequis: Si la consultation est annulée sans motif d'annulation.
+        """
+        self.patient_id = patient_id
+        self.date_heure = date_heure
+        self.motif = motif
+        self.agent = agent
+        self.observations = observations
+        self._issue = issue
+        self._detail = detail
+        self._verifier_detail()
+        self.statut = statut
+        self.motif_annulation = _texte_facultatif(motif_annulation)
+        if statut == StatutConsultation.ANNULEE and self.motif_annulation is None:
+            raise MotifRequis("Une consultation annulée doit avoir un motif d'annulation.")
+        self.id = id
+
+    def _verifier_detail(self) -> None:
+        """Vérifie l'accord entre l'issue et son détail."""
+        if not isinstance(self._issue, IssueConsultation):
+            raise DonneeInvalide("Issue de consultation inconnue.")
+        if self._issue == IssueConsultation.MEDICAMENT and self._detail is not None:
+            raise DonneeInvalide("Une consultation Médicament n'a pas de détail d'issue.")
+        if self._issue == IssueConsultation.PREMIERS_SOINS and not isinstance(
+            self._detail, PremiersSoins
+        ):
+            raise DonneeInvalide("Décrivez les premiers soins donnés.")
+        if self._issue == IssueConsultation.ORIENTATION and not isinstance(
+            self._detail, Orientation
+        ):
+            raise DonneeInvalide("Indiquez l'établissement d'orientation.")
+
+    @property
+    def issue(self) -> IssueConsultation:
+        """Médicament, premiers soins ou orientation."""
+        return self._issue
+
+    @property
+    def detail(self) -> PremiersSoins | Orientation | None:
+        """Premiers soins ou orientation ; None pour une consultation Médicament."""
+        return self._detail
+
+    @property
+    def motif(self) -> str:
+        """Raison de la venue du patient : « Céphalées »."""
+        return self._motif
+
+    @motif.setter
+    def motif(self, valeur: str) -> None:
+        valeur = valeur.strip()
+        if not valeur or len(valeur) > MOTIF_LONGUEUR_MAX:
+            raise DonneeInvalide("Le motif est obligatoire (200 caractères au plus).")
+        self._motif = valeur
+
+    @property
+    def agent(self) -> str:
+        """Nom de l'agent qui a reçu le patient."""
+        return self._agent
+
+    @agent.setter
+    def agent(self, valeur: str) -> None:
+        valeur = valeur.strip()
+        if not valeur:
+            raise DonneeInvalide("Le nom de l'agent est obligatoire.")
+        self._agent = valeur
+
+    @property
+    def observations(self) -> str | None:
+        """Observations de l'agent, facultatives."""
+        return self._observations
+
+    @observations.setter
+    def observations(self, valeur: str | None) -> None:
+        self._observations = _texte_facultatif(valeur)
+
+
+class NiveauAlerte(StrEnum):
+    """Gravité d'une alerte, de la plus urgente à la moins urgente."""
+
+    PERIME = "PERIME"
+    STOCK = "STOCK"
+    DELAI = "DELAI"
+
+
+@dataclass(frozen=True)
+class Alerte:
+    """Alerte de stock : lot périmé, stock sous le seuil, ou péremption proche.
+
+    Les champs du lot (``lot_id`` à ``date_peremption``) restent à None pour une alerte de
+    stock, qui concerne le médicament entier.
+    """
+
+    niveau: NiveauAlerte
+    medicament_id: int
+    medicament: str
+    message: str
+    lot_id: int | None = None
+    numero_lot: str | None = None
+    date_peremption: date | None = None
+    quantite: int | None = None
 
 
 # --- Personne B ---

@@ -1,0 +1,6 @@
+﻿matricule;nom;prenom;categorie;filiere;niveau;fonction;statut;telephone;contact_urgence;informations
+LET-2405023;Abdoulaye;Hadiza;ETUDIANT;Lettres arabes;L1;;ACTIF;;;
+UIN-INFO-123-0426;Sani;Moussa;ETUDIANT;Informatique;L1;;ACTIF;;;
+INF-2203345;Ali;Mariama;ETUDIANT;Droit;L3;;ACTIF;;;
+PER-2304099;Oumarou;Moussa;PERSONNEL;;;Secrétaire;ACTIF;;;
+PER-2304150;Harouna;Ibrahim;PERSONNEL;;;;ACTIF;;;
