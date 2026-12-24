@@ -1,0 +1,33 @@
+﻿matricule;nom;prenom;categorie;filiere;niveau;fonction;statut;telephone;contact_urgence;informations
+INF-2304096;Ibrahim;Amina;ETUDIANT;Informatique;L2;;ACTIF;+227 90 00 00 01;;
+GES-2203278;Idrissa;Mahamane;ETUDIANT;Gestion;L2;;ACTIF;+227 90 00 00 02;;Drépanocytose
+DRO-2318289;Amadou;Hamidou;ETUDIANT;Droit;L3;;ACTIF;+227 90 00 00 03;+227 96 00 00 03;Asthme
+ECO-2277397;Sani;Aïchatou;ETUDIANT;Économie;M1;;ACTIF;+227 90 00 00 04;;Asthme
+SCI-2212280;Hamadou;Mahamane;ETUDIANT;Sciences islamiques;M2;;ACTIF;+227 90 00 00 05;;
+LET-2273563;Hamadou;Hamidou;ETUDIANT;Lettres arabes;L1;;ACTIF;+227 90 00 00 06;+227 96 00 00 06;Drépanocytose
+INF-2528893;Seydou;Balkissa;ETUDIANT;Informatique;L2;;ACTIF;+227 90 00 00 07;;Asthme
+GES-2400851;Djibo;Salamatou;ETUDIANT;Gestion;L3;;ACTIF;+227 90 00 00 08;;Allergie à la pénicilline
+DRO-2436421;Boukari;Kadidja;ETUDIANT;Droit;M1;;ACTIF;+227 90 00 00 09;+227 96 00 00 09;Asthme
+ECO-2413396;Alio;Rakia;ETUDIANT;Économie;M2;;ACTIF;+227 90 00 00 10;;Allergie à la pénicilline
+SCI-2247052;Mamane;Issa;ETUDIANT;Sciences islamiques;L1;;ACTIF;+227 90 00 00 11;;
+LET-2405695;Seydou;Hamidou;ETUDIANT;Lettres arabes;L2;;ACTIF;+227 90 00 00 12;+227 96 00 00 12;
+INF-2249615;Alio;Hamidou;ETUDIANT;Informatique;L3;;ACTIF;+227 90 00 00 13;;
+GES-2482397;Mamane;Balkissa;ETUDIANT;Gestion;M1;;ACTIF;+227 90 00 00 14;;Asthme
+DRO-2392349;Alio;Aïchatou;ETUDIANT;Droit;M2;;ACTIF;+227 90 00 00 15;+227 96 00 00 15;Allergie à la pénicilline
+ECO-2337930;Alio;Mahamane;ETUDIANT;Économie;L1;;ACTIF;+227 90 00 00 16;;
+SCI-2249823;Idrissa;Souleymane;ETUDIANT;Sciences islamiques;L2;;ACTIF;+227 90 00 00 17;;
+LET-2421319;Mamane;Ousmane;ETUDIANT;Lettres arabes;L3;;ACTIF;+227 90 00 00 18;+227 96 00 00 18;
+INF-2387841;Idrissa;Boubacar;ETUDIANT;Informatique;M1;;ACTIF;+227 90 00 00 19;;
+GES-2370010;Harouna;Ibrahim;ETUDIANT;Gestion;M2;;ACTIF;+227 90 00 00 20;;Drépanocytose
+DRO-2549735;Idrissa;Hamidou;ETUDIANT;Droit;L1;;ACTIF;+227 90 00 00 21;+227 96 00 00 21;
+ECO-2389733;Laouali;Aïchatou;ETUDIANT;Économie;L2;;ACTIF;+227 90 00 00 22;;Drépanocytose
+SCI-2304207;Laouali;Rakia;ETUDIANT;Sciences islamiques;L3;;ACTIF;+227 90 00 00 23;;Allergie à la pénicilline
+LET-2408675;Hamadou;Balkissa;ETUDIANT;Lettres arabes;M1;;ACTIF;+227 90 00 00 24;+227 96 00 00 24;Asthme
+INF-2427869;Tahirou;Rakia;ETUDIANT;Informatique;M2;;ACTIF;+227 90 00 00 25;;
+GES-2518726;Idrissa;Habsatou;ETUDIANT;Gestion;L1;;ACTIF;+227 90 00 00 26;;Allergie à la pénicilline
+PER-2304011;Garba;Hamani;PERSONNEL;;;Vigile;ACTIF;+227 90 00 00 27;+227 96 00 00 27;Allergie à la pénicilline
+PER-2210457;Saidou;Boubacar;PERSONNEL;;;Vigile;ACTIF;+227 90 00 00 28;;Asthme
+PER-2109032;Hassane;Ramatou;PERSONNEL;;;Enseignante;ACTIF;+227 90 00 00 29;;Allergie à la pénicilline
+PER-2301278;Mounkaila;Idrissa;PERSONNEL;;;Enseignant;ACTIF;+227 90 00 00 30;+227 96 00 00 30;Asthme
+PER-2402116;Adamou;Zeinabou;PERSONNEL;;;Secrétaire;ACTIF;+227 90 00 00 31;;
+PER-2205390;Abdou;Seyni;PERSONNEL;;;Agent d'entretien;ACTIF;+227 90 00 00 32;;Asthme
