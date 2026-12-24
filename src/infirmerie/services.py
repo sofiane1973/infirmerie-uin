@@ -4,22 +4,18 @@ Chaque service reçoit un ``DepotAbstrait`` et une ``Horloge`` ; aucun n'importe
 
 """
 
-<<<<<<< HEAD
+import math
+from dataclasses import dataclass
 from datetime import date
+from typing import Final
 
 from infirmerie.erreurs import (
     DonneeInvalide,
     Introuvable,
+    PatientInconnu,
     QuantiteInvalide,
     StockInsuffisant,
 )
-=======
-import math
-from dataclasses import dataclass
-from typing import Final
-
-from infirmerie.erreurs import DonneeInvalide, Introuvable, PatientInconnu, QuantiteInvalide
->>>>>>> main
 from infirmerie.horloge import Horloge
 from infirmerie.modeles import (
     Allocation,
