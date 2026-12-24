@@ -4,7 +4,8 @@ import sqlite3
 from abc import ABC, abstractmethod
 from collections.abc import Iterator
 from contextlib import AbstractContextManager, contextmanager
-from datetime import date, datetime
+from dataclasses import replace
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Final
 
@@ -12,8 +13,11 @@ from infirmerie.erreurs import Introuvable, PatientInconnu
 from infirmerie.modeles import (
     CategoriePatient,
     Conditionnement,
+    Delivrance,
     Dosage,
     EtatLot,
+    LigneDelivrance,
+    LigneHistoriqueDelivrance,
     Lot,
     Medicament,
     MouvementStock,
@@ -96,6 +100,27 @@ SCHEMA: Final[tuple[str, ...]] = (
         reference TEXT,
         motif TEXT,
         CHECK (quantite_apres = quantite_avant + quantite)
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS delivrance (
+        id INTEGER PRIMARY KEY,
+        consultation_id INTEGER NOT NULL REFERENCES consultation(id),
+        date_heure TEXT NOT NULL,
+        agent TEXT NOT NULL
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS ligne_delivrance (
+        id INTEGER PRIMARY KEY,
+        delivrance_id INTEGER NOT NULL REFERENCES delivrance(id),
+        medicament_id INTEGER NOT NULL REFERENCES medicament(id),
+        lot_id INTEGER NOT NULL REFERENCES lot(id),
+        numero_lot TEXT NOT NULL,
+        libelle_medicament TEXT NOT NULL,
+        dosage TEXT NOT NULL,
+        quantite INTEGER NOT NULL CHECK (quantite > 0),
+        unite TEXT NOT NULL
     )
     """,
 )
@@ -217,6 +242,18 @@ class DepotAbstrait(ABC):
     @abstractmethod
     def mouvements_du_lot(self, lot_id: int) -> list[MouvementStock]:
         """Renvoie les mouvements d'un lot, du plus ancien au plus récent."""
+
+    @abstractmethod
+    def ajouter_delivrance(self, delivrance: Delivrance) -> Delivrance:
+        """Enregistre une délivrance et ses lignes, et renvoie l'objet complété."""
+
+    @abstractmethod
+    def delivrances_de_la_consultation(self, consultation_id: int) -> list[Delivrance]:
+        """Renvoie les délivrances d'une consultation, avec leurs lignes."""
+
+    @abstractmethod
+    def lignes_delivrance_entre(self, debut: date, fin: date) -> list[LigneHistoriqueDelivrance]:
+        """Renvoie les lignes délivrées entre deux dates incluses."""
 
 
 class DepotSqlite(DepotAbstrait):
@@ -547,3 +584,98 @@ class DepotSqlite(DepotAbstrait):
             motif=ligne["motif"],
             id=ligne["id"],
         )
+
+    def ajouter_delivrance(self, delivrance: Delivrance) -> Delivrance:
+        """Enregistre une délivrance et ses lignes, et renvoie l'objet complété."""
+        curseur = self._cx.execute(
+            "INSERT INTO delivrance (consultation_id, date_heure, agent) VALUES (?, ?, ?)",
+            (
+                delivrance.consultation_id,
+                delivrance.date_heure.isoformat(timespec="seconds"),
+                delivrance.agent,
+            ),
+        )
+        delivrance.id = curseur.lastrowid
+        lignes: list[LigneDelivrance] = []
+        for ligne in delivrance.lignes:
+            curseur = self._cx.execute(
+                "INSERT INTO ligne_delivrance (delivrance_id, medicament_id, lot_id, "
+                "numero_lot, libelle_medicament, dosage, quantite, unite) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    delivrance.id,
+                    ligne.medicament_id,
+                    ligne.lot_id,
+                    ligne.numero_lot,
+                    ligne.libelle_medicament,
+                    ligne.dosage,
+                    ligne.quantite,
+                    ligne.unite,
+                ),
+            )
+            lignes.append(replace(ligne, id=curseur.lastrowid))
+        delivrance.lignes = lignes
+        return delivrance
+
+    def delivrances_de_la_consultation(self, consultation_id: int) -> list[Delivrance]:
+        """Renvoie les délivrances d'une consultation, avec leurs lignes."""
+        entetes = self._cx.execute(
+            "SELECT * FROM delivrance WHERE consultation_id = ? ORDER BY date_heure, id",
+            (consultation_id,),
+        ).fetchall()
+        resultat: list[Delivrance] = []
+        for entete in entetes:
+            lignes = self._cx.execute(
+                "SELECT * FROM ligne_delivrance WHERE delivrance_id = ? ORDER BY id",
+                (entete["id"],),
+            ).fetchall()
+            resultat.append(
+                Delivrance(
+                    consultation_id=entete["consultation_id"],
+                    date_heure=datetime.fromisoformat(entete["date_heure"]),
+                    agent=entete["agent"],
+                    lignes=[self._vers_ligne_delivrance(ligne) for ligne in lignes],
+                    id=entete["id"],
+                )
+            )
+        return resultat
+
+    @staticmethod
+    def _vers_ligne_delivrance(ligne: sqlite3.Row) -> LigneDelivrance:
+        return LigneDelivrance(
+            medicament_id=ligne["medicament_id"],
+            lot_id=ligne["lot_id"],
+            numero_lot=ligne["numero_lot"],
+            libelle_medicament=ligne["libelle_medicament"],
+            dosage=ligne["dosage"],
+            quantite=ligne["quantite"],
+            unite=ligne["unite"],
+            id=ligne["id"],
+        )
+
+    def lignes_delivrance_entre(self, debut: date, fin: date) -> list[LigneHistoriqueDelivrance]:
+        """Renvoie les lignes délivrées entre deux dates incluses."""
+        lignes = self._cx.execute(
+            "SELECT d.date_heure, p.matricule, l.medicament_id, l.libelle_medicament, "
+            "l.dosage, l.numero_lot, l.quantite, l.unite "
+            "FROM ligne_delivrance AS l "
+            "JOIN delivrance AS d ON d.id = l.delivrance_id "
+            "JOIN consultation AS c ON c.id = d.consultation_id "
+            "JOIN patient AS p ON p.id = c.patient_id "
+            "WHERE d.date_heure >= ? AND d.date_heure < ? "
+            "ORDER BY d.date_heure, l.id",
+            (debut.isoformat(), (fin + timedelta(days=1)).isoformat()),
+        ).fetchall()
+        return [
+            LigneHistoriqueDelivrance(
+                date_heure=datetime.fromisoformat(ligne["date_heure"]),
+                matricule=ligne["matricule"],
+                medicament_id=ligne["medicament_id"],
+                libelle_medicament=ligne["libelle_medicament"],
+                dosage=ligne["dosage"],
+                numero_lot=ligne["numero_lot"],
+                quantite=ligne["quantite"],
+                unite=ligne["unite"],
+            )
+            for ligne in lignes
+        ]
