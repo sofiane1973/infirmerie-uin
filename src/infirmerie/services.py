@@ -22,8 +22,12 @@ from infirmerie.modeles import (
     Alerte,
     Allocation,
     Consultation,
+    Delivrance,
+    DemandeDelivrance,
     EtatLot,
     IssueConsultation,
+    LigneDelivrance,
+    LigneHistoriqueDelivrance,
     Lot,
     Medicament,
     MouvementStock,
@@ -31,6 +35,7 @@ from infirmerie.modeles import (
     Orientation,
     Patient,
     PremiersSoins,
+    StatutConsultation,
     TypeMouvement,
     lire_peremption,
     stock_disponible,
@@ -408,6 +413,7 @@ class Registre:
         patients: Service des patients.
         consultations: Service des consultations.
         catalogue: Service des médicaments et des lots.
+        delivrances: Service des délivrances.
         alertes: Service des alertes.
     """
 
@@ -415,6 +421,7 @@ class Registre:
     patients: PatientService
     consultations: ConsultationService
     catalogue: CatalogueService
+    delivrances: DelivranceService
     alertes: AlerteService
 
 
@@ -433,6 +440,7 @@ def creer_registre(depot: DepotAbstrait, horloge: Horloge) -> Registre:
         patients=PatientService(depot, horloge),
         consultations=ConsultationService(depot, horloge),
         catalogue=CatalogueService(depot, horloge),
+        delivrances=DelivranceService(depot, horloge),
         alertes=AlerteService(depot, horloge),
     )
 
@@ -615,3 +623,119 @@ def allouer_fefo(lots: list[Lot], quantite: int, aujourd_hui: date) -> list[Allo
         allocations.append(Allocation(lot, pris))
         reste -= pris
     return allocations
+
+
+class DelivranceService:
+    """Délivrance de médicaments : aperçu FEFO, délivrance atomique, historique."""
+
+    def __init__(self, depot: DepotAbstrait, horloge: Horloge) -> None:
+        """Garde le dépôt et l'horloge.
+
+        Args:
+            depot: Accès à la base.
+            horloge: Source de la date et de l'heure.
+        """
+        self._depot = depot
+        self._horloge = horloge
+
+    def _planifier(
+        self, demandes: list[DemandeDelivrance], aujourd_hui: date
+    ) -> list[tuple[Medicament, list[Allocation]]]:
+        if not demandes:
+            raise DonneeInvalide("Aucun médicament demandé.")
+        identifiants = [demande.medicament_id for demande in demandes]
+        if len(set(identifiants)) != len(identifiants):
+            raise DonneeInvalide("Un même médicament est demandé deux fois.")
+        plan: list[tuple[Medicament, list[Allocation]]] = []
+        for demande in demandes:
+            medicament = self._depot.trouver_medicament(demande.medicament_id)
+            if medicament is None:
+                raise Introuvable("Médicament introuvable.")
+            lots = self._depot.lots_delivrables(demande.medicament_id, aujourd_hui)
+            plan.append((medicament, allouer_fefo(lots, demande.quantite, aujourd_hui)))
+        return plan
+
+    def apercu(self, demandes: list[DemandeDelivrance]) -> list[Allocation]:
+        """Calcule, sans rien écrire, ce que la délivrance prélèverait."""
+        plan = self._planifier(demandes, self._horloge.aujourd_hui())
+        return [allocation for _, allocations in plan for allocation in allocations]
+
+    def pour_consultation(self, consultation_id: int) -> list[Delivrance]:
+        """Renvoie les délivrances d'une consultation.
+
+        Raises:
+            Introuvable: Si la consultation n'existe pas.
+        """
+        if self._depot.trouver_consultation(consultation_id) is None:
+            raise Introuvable("Consultation introuvable.")
+        return self._depot.delivrances_de_la_consultation(consultation_id)
+
+    def lignes_entre(self, debut: date, fin: date) -> list[LigneHistoriqueDelivrance]:
+        """Renvoie les lignes délivrées entre deux dates incluses.
+
+        Raises:
+            DonneeInvalide: Si la date de début suit la date de fin.
+        """
+        if debut > fin:
+            raise DonneeInvalide("La date de début doit précéder la date de fin.")
+        return self._depot.lignes_delivrance_entre(debut, fin)
+
+    def delivrer(
+        self, consultation_id: int, demandes: list[DemandeDelivrance], agent: str
+    ) -> Delivrance:
+        """Délivre des médicaments pour une consultation, en tout ou rien (RG07).
+
+        Raises:
+            Introuvable: Si la consultation ou un médicament n'existe pas.
+            DonneeInvalide: Si la consultation est annulée ou orientée, ou si la demande est vide.
+            StockInsuffisant: Si le stock d'un médicament ne suffit pas.
+        """
+        maintenant = self._horloge.maintenant()
+        aujourd_hui = self._horloge.aujourd_hui()
+        with self._depot.transaction():
+            consultation = self._depot.trouver_consultation(consultation_id)
+            if consultation is None:
+                raise Introuvable("Consultation introuvable.")
+            if consultation.statut == StatutConsultation.ANNULEE:
+                raise DonneeInvalide("Cette consultation est annulée.")
+            if consultation.issue == IssueConsultation.ORIENTATION:
+                raise DonneeInvalide("Une orientation ne donne lieu à aucune délivrance.")
+            plan = self._planifier(demandes, aujourd_hui)
+            delivrance = Delivrance(consultation_id, maintenant, agent)
+            sorties: list[tuple[Lot, int, int]] = []
+            for medicament, allocations in plan:
+                for allocation in allocations:
+                    lot = allocation.lot
+                    assert medicament.id is not None
+                    assert lot.id is not None
+                    avant = lot.quantite_restante
+                    lot.prelever(allocation.quantite)
+                    self._depot.mettre_a_jour_lot(lot)
+                    delivrance.lignes.append(
+                        LigneDelivrance(
+                            medicament.id,
+                            lot.id,
+                            lot.numero_lot,
+                            medicament.nom,
+                            medicament.dosage.libelle,
+                            allocation.quantite,
+                            medicament.unite_reference,
+                        )
+                    )
+                    sorties.append((lot, avant, allocation.quantite))
+            delivrance = self._depot.ajouter_delivrance(delivrance)
+            for lot, avant, quantite in sorties:
+                assert lot.id is not None
+                self._depot.enregistrer_mouvement(
+                    MouvementStock(
+                        lot.id,
+                        TypeMouvement.DELIVRANCE,
+                        -quantite,
+                        avant,
+                        avant - quantite,
+                        maintenant,
+                        agent,
+                        reference=f"DEL-{delivrance.id}",
+                    )
+                )
+            return delivrance
