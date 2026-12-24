@@ -17,7 +17,7 @@ from infirmerie.modeles import (
     Medicament,
     Patient,
 )
-from infirmerie.services import ConsultationService, PatientService
+from infirmerie.services import ConsultationService, PatientService, Registre, creer_registre
 from infirmerie.stockage import DepotSqlite
 
 
@@ -69,6 +69,12 @@ def consultation_amina(
     return ConsultationService(depot, horloge).creer(
         patient_amina.id, "Céphalées", IssueConsultation.MEDICAMENT, "Aïssata Maïga"
     )
+
+
+@pytest.fixture
+def registre(depot: DepotSqlite, horloge: HorlogeFixe) -> Registre:
+    """Tous les services sur la base temporaire, horloge au 26/11/2026 à 10 h."""
+    return creer_registre(depot, horloge)
 
 
 # --- Personne B ---
