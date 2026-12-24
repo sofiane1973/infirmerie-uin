@@ -1,0 +1,11 @@
+﻿nom;forme;dosage_valeur;dosage_unite;dosage_par;unite_reference;conditionnement_nom;conditionnement_unites;seuil_minimal
+Paracétamol;comprimé;500;mg;;comprimé;plaquette;10;20
+Paracétamol;sirop;120;mg;5 ml;flacon;;;5
+Ibuprofène;comprimé;400;mg;;comprimé;plaquette;10;20
+Amoxicilline;gélule;500;mg;;gélule;boîte;12;24
+Métronidazole;comprimé;250;mg;;comprimé;plaquette;10;20
+Sels de réhydratation orale;sachet;20.5;g;;sachet;;;30
+Artéméther-luméfantrine;comprimé;20;mg;;comprimé;plaquette;6;12
+Chlorhexidine;solution;0.5;%;;flacon;;;5
+Loratadine;comprimé;10;mg;;comprimé;plaquette;10;10
+Oméprazole;gélule;20;mg;;gélule;boîte;14;14
