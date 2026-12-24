@@ -6,7 +6,7 @@ Ce module n'importe ni ``sqlite3``, ni ``textual``, ni ``stockage``, ni ``servic
 import calendar
 import re
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime
 from enum import StrEnum
 from typing import Final
@@ -578,3 +578,68 @@ class Allocation:
 
     lot: Lot
     quantite: int
+
+
+@dataclass(frozen=True)
+class DemandeDelivrance:
+    """Demande de délivrance : un médicament et une quantité."""
+
+    medicament_id: int
+    quantite: int
+
+    def __post_init__(self) -> None:
+        """Vérifie que la quantité est positive.
+
+        Raises:
+            QuantiteInvalide: Si la quantité est nulle ou négative.
+        """
+        if self.quantite <= 0:
+            raise QuantiteInvalide("La quantité doit être un entier positif.")
+
+
+@dataclass(frozen=True)
+class LigneDelivrance:
+    """Une ligne de délivrance : le lot prélevé et la quantité donnée (RG16)."""
+
+    medicament_id: int
+    lot_id: int
+    numero_lot: str
+    libelle_medicament: str  # copié : medicament.nom
+    dosage: str  # copié : medicament.dosage.libelle
+    quantite: int
+    unite: str  # medicament.unite_reference
+    id: int | None = None
+
+    def __post_init__(self) -> None:
+        """Vérifie que la quantité est positive.
+
+        Raises:
+            QuantiteInvalide: Si la quantité est nulle ou négative.
+        """
+        if self.quantite <= 0:
+            raise QuantiteInvalide("La quantité doit être un entier positif.")
+
+
+@dataclass
+class Delivrance:
+    """Une délivrance : une consultation, une date, un agent et ses lignes."""
+
+    consultation_id: int
+    date_heure: datetime
+    agent: str
+    lignes: list[LigneDelivrance] = field(default_factory=list)
+    id: int | None = None
+
+
+@dataclass(frozen=True)
+class LigneHistoriqueDelivrance:
+    """Ligne d'historique en lecture seule, pour l'export et les statistiques."""
+
+    date_heure: datetime
+    matricule: str
+    medicament_id: int
+    libelle_medicament: str
+    dosage: str
+    numero_lot: str
+    quantite: int
+    unite: str
