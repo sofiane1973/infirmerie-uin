@@ -8,6 +8,7 @@ import csv
 import json
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
+from datetime import date
 from enum import StrEnum
 from pathlib import Path
 from typing import Final
@@ -21,7 +22,7 @@ from infirmerie.modeles import (
     Patient,
     StatutPatient,
 )
-from infirmerie.services import CatalogueService, PatientService
+from infirmerie.services import CatalogueService, PatientService, Registre
 
 # --- Personne A ---
 EN_TETES_PATIENTS: Final = (
@@ -345,3 +346,94 @@ def ecrire_lignes(lignes: list[Ligne], chemin: Path, format_fichier: FormatExpor
             ecrivain.writeheader()
             ecrivain.writerows(lignes)
     return chemin
+
+
+def exporter(
+    etat: EtatExport,
+    format_fichier: FormatExport,
+    dossier: Path,
+    registre: Registre,
+    debut: date | None = None,
+    fin: date | None = None,
+) -> Path:
+    """Exporte un état dans le fichier <etat>_<AAAA-MM-JJ>.<format>.
+
+    Args:
+        etat: Stock par lot, historique des délivrances ou alertes.
+        format_fichier: CSV ou JSON.
+        dossier: Dossier de destination, créé au besoin.
+        registre: Services de l'application.
+        debut: Début des délivrances exportées ; None : depuis toujours.
+        fin: Fin des délivrances exportées ; None : aujourd'hui.
+
+    Returns:
+        Le chemin du fichier écrit.
+
+    Raises:
+        DonneeInvalide: Si le début est après la fin.
+    """
+    aujourd_hui = registre.horloge.aujourd_hui()
+    if etat == EtatExport.STOCK:
+        lignes = _lignes_stock(registre)
+    elif etat == EtatExport.DELIVRANCES:
+        lignes = _lignes_delivrances(
+            registre,
+            date.min if debut is None else debut,
+            aujourd_hui if fin is None else fin,
+        )
+    else:
+        lignes = _lignes_alertes(registre)
+    chemin = dossier / f"{etat.value}_{aujourd_hui.isoformat()}.{format_fichier.value}"
+    return ecrire_lignes(lignes, chemin, format_fichier)
+
+
+def _lignes_stock(registre: Registre) -> list[Ligne]:
+    lignes: list[Ligne] = []
+    for medicament in registre.catalogue.lister():
+        if medicament.id is None:
+            continue
+        for lot in registre.catalogue.lots(medicament.id):
+            lignes.append(
+                {
+                    "medicament": medicament.nom,
+                    "dosage": medicament.dosage.libelle,
+                    "numero_lot": lot.numero_lot,
+                    "date_reception": lot.date_reception.isoformat(),
+                    "date_peremption": lot.date_peremption.isoformat(),
+                    "quantite_restante": lot.quantite_restante,
+                    "unite": medicament.unite_reference,
+                    "etat": lot.etat.value,
+                }
+            )
+    return lignes
+
+
+def _lignes_delivrances(registre: Registre, debut: date, fin: date) -> list[Ligne]:
+    return [
+        {
+            "date_heure": ligne.date_heure.isoformat(timespec="seconds"),
+            "matricule": ligne.matricule,
+            "medicament": ligne.libelle_medicament,
+            "dosage": ligne.dosage,
+            "numero_lot": ligne.numero_lot,
+            "quantite": ligne.quantite,
+            "unite": ligne.unite,
+        }
+        for ligne in registre.delivrances.lignes_entre(debut, fin)
+    ]
+
+
+def _lignes_alertes(registre: Registre) -> list[Ligne]:
+    return [
+        {
+            "niveau": alerte.niveau.value,
+            "medicament": alerte.medicament,
+            "numero_lot": alerte.numero_lot,
+            "date_peremption": (
+                None if alerte.date_peremption is None else alerte.date_peremption.isoformat()
+            ),
+            "quantite": alerte.quantite,
+            "message": alerte.message,
+        }
+        for alerte in registre.alertes.toutes()
+    ]
