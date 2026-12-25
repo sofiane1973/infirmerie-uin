@@ -7,7 +7,7 @@ from datetime import date, datetime
 from typing import Final
 
 from infirmerie.erreurs import DonneeInvalide
-from infirmerie.modeles import IssueConsultation
+from infirmerie.modeles import Conditionnement, IssueConsultation
 
 # --- Personne A ---
 _LIBELLES_ISSUES: Final = {
@@ -45,3 +45,36 @@ def libelle_issue(issue: IssueConsultation) -> str:
 
 
 # --- Personne B ---
+
+
+def _pluriel(mot: str, nombre: int) -> str:
+    """Met un mot au pluriel au-delà de 1 : « comprimé » devient « comprimés »."""
+    if nombre <= 1 or mot.endswith(("s", "x", "z")):
+        return mot
+    return mot + "s"
+
+
+def formater_quantite(
+    quantite: int,
+    unite: str,
+    conditionnement: Conditionnement | None,
+) -> str:
+    """Écrit une quantité pour l'agent.
+
+    Args:
+        quantite: Nombre d'unités de référence.
+        unite: Unité de référence, au singulier (« comprimé »).
+        conditionnement: Conditionnement du médicament, ou None.
+
+    Returns:
+        « 118 comprimés (11 plaquettes + 8) », « 120 comprimés (12 plaquettes) »
+        ou « 16 flacons ».
+    """
+    texte = f"{quantite} {_pluriel(unite, quantite)}"
+    if conditionnement is None or conditionnement.unites == 1:
+        return texte
+    nombre, reste = conditionnement.presentation(quantite)
+    if nombre == 0:
+        return texte
+    paquets = f"{nombre} {_pluriel(conditionnement.nom, nombre)}"
+    return f"{texte} ({paquets} + {reste})" if reste else f"{texte} ({paquets})"
