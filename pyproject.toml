@@ -15,7 +15,7 @@ dependencies = [
 
 [project.scripts]
 infirmerie = "infirmerie.main:main"
-# infirmerie-alertes sera ajouté en A4.1
+infirmerie-alertes = "infirmerie.alertes_auto:main"
 
 [build-system]
 requires = ["uv_build>=0.13.13,<0.14.0"]
@@ -42,9 +42,10 @@ strict = true
 python_version = "3.14"
 files = ["src"]
 
-[tool.pytest.ini_options]
-testpaths = ["tests"]
-
+# pandas n'a pas de types : pandas-stubs n'est pas dans la liste des bibliothèques autorisées.
 [[tool.mypy.overrides]]
 module = ["pandas", "pandas.*"]
 ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
