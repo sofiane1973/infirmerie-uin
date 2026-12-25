@@ -79,3 +79,17 @@ EcranDemarrage {
     margin: 1 0;
     text-style: bold;
 }
+
+.ligne TextArea {
+    width: 1fr;
+    height: 5;
+}
+
+#ligne-recherche Button {
+    margin-left: 1;
+}
+
+#patient-choisi {
+    margin: 1 0;
+    text-style: bold;
+}

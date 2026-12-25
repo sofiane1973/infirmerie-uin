@@ -305,6 +305,11 @@ class EcranDossierPatient(EcranBase):
         self._patient_id = patient_id
         self._patient: Patient | None = None
 
+    @property
+    def patient_id(self) -> int:
+        """Id du patient dont le dossier est ouvert."""
+        return self._patient_id
+
     def composer_contenu(self) -> ComposeResult:
         """Place l'identité, la synthèse et le tableau de l'historique."""
         yield Static("", id="identite", markup=False)
@@ -351,8 +356,11 @@ class EcranDossierPatient(EcranBase):
             self.app.push_screen(FormulairePatient(self.contexte, self._patient))
 
     def action_consultation(self) -> None:
-        """La nouvelle consultation arrive avec l'écran Consultations (feat/ui-consultations)."""
-        self.notify("La saisie d'une consultation sera disponible prochainement.")
+        """Ouvre une nouvelle consultation pour ce patient."""
+        # Import local : ecrans_consultations importe déjà ce module (import circulaire).
+        from infirmerie.ui.ecrans_consultations import EcranNouvelleConsultation
+
+        self.app.push_screen(EcranNouvelleConsultation(self.contexte, self._patient_id))
 
 
 def _identite(patient: Patient) -> str:
