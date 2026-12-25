@@ -6,7 +6,7 @@ from datetime import date, datetime
 import pytest
 from textual.widgets import Input, ListView, Static
 
-from infirmerie.affichage import EcranAccueil, EcranAVenir, EcranDemarrage, InfirmerieApp
+from infirmerie.affichage import EcranAccueil, EcranAlertes, EcranDemarrage, InfirmerieApp
 from infirmerie.erreurs import DonneeInvalide
 from infirmerie.modeles import IssueConsultation
 from infirmerie.services import Registre
@@ -48,8 +48,8 @@ def test_application_demarre_et_affiche_le_menu(registre: Registre) -> None:
     asyncio.run(scenario())
 
 
-def test_entree_non_disponible_ecran_a_venir(registre: Registre) -> None:
-    """Choisir « Alertes » affiche EcranAVenir tant que l'écran de B n'existe pas."""
+def test_entree_alertes_ouvre_ecran_alertes(registre: Registre) -> None:
+    """Choisir « Alertes » ouvre l'écran des alertes."""
 
     async def scenario() -> None:
         app = InfirmerieApp(registre, agent="Aïssata Maïga")
@@ -60,7 +60,7 @@ def test_entree_non_disponible_ecran_a_venir(registre: Registre) -> None:
             menu.index = 6
             await pilote.press("enter")
             await pilote.pause()
-            assert isinstance(app.screen, EcranAVenir)
+            assert isinstance(app.screen, EcranAlertes)
             assert app.screen.titre == "Alertes"
 
     asyncio.run(scenario())
