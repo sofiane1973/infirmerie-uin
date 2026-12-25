@@ -6,7 +6,7 @@ Un import ne s'arrête pas sur une ligne fausse : il la note dans son rapport et
 
 import csv
 import json
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from enum import StrEnum
@@ -324,13 +324,48 @@ class FormatExport(StrEnum):
     JSON = "json"
 
 
-def ecrire_lignes(lignes: list[Ligne], chemin: Path, format_fichier: FormatExport) -> Path:
+EN_TETES_EXPORT_STOCK: Final = (
+    "medicament",
+    "dosage",
+    "numero_lot",
+    "date_reception",
+    "date_peremption",
+    "quantite_restante",
+    "unite",
+    "etat",
+)
+EN_TETES_EXPORT_DELIVRANCES: Final = (
+    "date_heure",
+    "matricule",
+    "medicament",
+    "dosage",
+    "numero_lot",
+    "quantite",
+    "unite",
+)
+EN_TETES_EXPORT_ALERTES: Final = (
+    "niveau",
+    "medicament",
+    "numero_lot",
+    "date_peremption",
+    "quantite",
+    "message",
+)
+
+
+def ecrire_lignes(
+    lignes: list[Ligne],
+    chemin: Path,
+    format_fichier: FormatExport,
+    en_tetes: Sequence[str] | None = None,
+) -> Path:
     """Écrit des lignes dans un fichier CSV ou JSON.
 
     Args:
         lignes: Une ligne par dictionnaire ; toutes les lignes ont les mêmes clés.
         chemin: Fichier à écrire ; son dossier est créé au besoin.
         format_fichier: CSV (séparateur « ; ») ou JSON.
+        en_tetes: En-têtes CSV à écrire même si ``lignes`` est vide.
 
     Returns:
         Le chemin du fichier écrit.
@@ -341,8 +376,9 @@ def ecrire_lignes(lignes: list[Ligne], chemin: Path, format_fichier: FormatExpor
         chemin.write_text(texte, encoding="utf-8")
         return chemin
     with chemin.open("w", encoding="utf-8-sig", newline="") as fichier:
-        if lignes:
-            ecrivain = csv.DictWriter(fichier, fieldnames=list(lignes[0]), delimiter=";")
+        champs = list(en_tetes) if en_tetes is not None else (list(lignes[0]) if lignes else [])
+        if champs:
+            ecrivain = csv.DictWriter(fichier, fieldnames=champs, delimiter=";")
             ecrivain.writeheader()
             ecrivain.writerows(lignes)
     return chemin
@@ -375,16 +411,19 @@ def exporter(
     aujourd_hui = registre.horloge.aujourd_hui()
     if etat == EtatExport.STOCK:
         lignes = _lignes_stock(registre)
+        en_tetes: Sequence[str] = EN_TETES_EXPORT_STOCK
     elif etat == EtatExport.DELIVRANCES:
         lignes = _lignes_delivrances(
             registre,
             date.min if debut is None else debut,
             aujourd_hui if fin is None else fin,
         )
+        en_tetes = EN_TETES_EXPORT_DELIVRANCES
     else:
         lignes = _lignes_alertes(registre)
+        en_tetes = EN_TETES_EXPORT_ALERTES
     chemin = dossier / f"{etat.value}_{aujourd_hui.isoformat()}.{format_fichier.value}"
-    return ecrire_lignes(lignes, chemin, format_fichier)
+    return ecrire_lignes(lignes, chemin, format_fichier, en_tetes=en_tetes)
 
 
 def _lignes_stock(registre: Registre) -> list[Ligne]:
