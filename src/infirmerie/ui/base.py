@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, ClassVar, Final, cast
 from textual.app import ComposeResult
 from textual.containers import Horizontal, Vertical
 from textual.screen import Screen
+from textual.widget import Widget
 from textual.widgets import Footer, Label, ListItem, ListView, Static
 
 from infirmerie.ui.contexte import Contexte
@@ -80,3 +81,8 @@ class EcranBase(Screen[None]):
         """« Patients · 26/11/2026 · Agent : Aïssata Maïga »."""
         aujourd_hui = formater_date(self.contexte.registre.horloge.aujourd_hui())
         return f"{self.titre} · {aujourd_hui} · Agent : {self.contexte.agent}"
+
+
+def ligne_formulaire(libelle: str, champ: Widget, identifiant: str | None = None) -> Horizontal:
+    """Une ligne de formulaire : le libellé à gauche, le champ à droite (classe CSS « ligne »)."""
+    return Horizontal(Label(libelle), champ, id=identifiant, classes="ligne")
