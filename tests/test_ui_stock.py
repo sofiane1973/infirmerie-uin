@@ -220,3 +220,32 @@ def test_dosage_invalide(registre: Registre) -> None:
             assert _texte(app, "#erreur") == "Dosage : saisissez un nombre."
 
     asyncio.run(scenario())
+
+
+def test_recherche_sans_resultat(registre: Registre, lots_paracetamol: list[Lot]) -> None:
+    """Une recherche sans résultat vide les lots et désélectionne le médicament."""
+
+    async def scenario() -> None:
+        app = InfirmerieApp(registre, agent="Aïssata Maïga")
+        async with app.run_test(size=(120, 40)) as pilote:
+            await pilote.pause()
+            app.push_screen(EcranMedicaments(app.contexte))
+            await pilote.pause()
+            await pilote.pause()
+            ecran = app.screen
+            assert isinstance(ecran, EcranMedicaments)
+            assert ecran.medicament_id is not None
+            ecran.query_one("#champ-recherche", Input).value = "zzz"
+            await pilote.pause()
+            await pilote.pause()
+            assert ecran.query_one("#table-medicaments", DataTable).row_count == 0
+            assert ecran.query_one("#table-lots", DataTable).row_count == 0
+            assert ecran.medicament_id is None
+            ecran.query_one("#table-medicaments", DataTable).focus()
+            await pilote.pause()
+            await pilote.press("e")
+            await pilote.pause()
+            assert isinstance(app.screen, EcranMedicaments)
+            assert _texte(app, "#erreur") == "Sélectionnez d'abord un médicament."
+
+    asyncio.run(scenario())

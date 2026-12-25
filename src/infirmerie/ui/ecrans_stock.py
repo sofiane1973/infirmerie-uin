@@ -96,6 +96,8 @@ class EcranMedicaments(EcranBase):
 
     def afficher_medicaments(self, texte: str) -> None:
         """Remplit le tableau des médicaments."""
+        self.medicament_id = None
+        self.query_one("#table-lots", DataTable).clear()
         catalogue = self.contexte.registre.catalogue
         table = self.query_one("#table-medicaments", DataTable)
         table.clear()
@@ -191,7 +193,9 @@ class FormulaireReceptionLot(EcranBase):
         except ErreurMetier as erreur:
             self.afficher_erreur(erreur)
             return
-        self.notify(f"Lot {lot.numero_lot} reçu : {lot.quantite_initiale} unités.")
+        medicament = self.contexte.registre.catalogue.consulter(self.medicament_id)
+        quantite = quantite_du_medicament(lot.quantite_initiale, medicament)
+        self.notify(f"Lot {lot.numero_lot} reçu : {quantite}.")
         self.app.pop_screen()
 
 
