@@ -32,6 +32,7 @@ from infirmerie.modeles import (
 )
 from infirmerie.ui.base import EcranBase, ligne_formulaire
 from infirmerie.ui.contexte import Contexte
+from infirmerie.ui.ecran_delivrance import EcranIssueMedicament
 from infirmerie.ui.ecrans_patients import EcranDossierPatient
 from infirmerie.ui.formatage import formater_date, libelle_issue, lire_date
 
@@ -291,10 +292,11 @@ class EcranNouvelleConsultation(EcranBase):
         self._apres_enregistrement(consultation)
 
     def _apres_enregistrement(self, consultation: Consultation) -> None:
-        """Revient au dossier du patient, qui affiche la nouvelle consultation."""
-        # Issue Médicament : l'écran de délivrance de B, EcranIssueMedicament(contexte,
-        # consultation.id), s'ouvrira ici avec switch_screen dès sa fusion (A5.10).
+        """Ouvre la délivrance pour l'issue Médicament, sinon revient au dossier du patient."""
         self.notify("Consultation enregistrée.")
+        if consultation.issue == IssueConsultation.MEDICAMENT and consultation.id is not None:
+            self.app.switch_screen(EcranIssueMedicament(self.contexte, consultation.id))
+            return
         pile = self.app.screen_stack
         dessous = pile[-2] if len(pile) > 1 else None
         if (
