@@ -9,7 +9,7 @@ from textual.widgets import Button, DataTable, Input, Label, Select
 
 from infirmerie.erreurs import DonneeInvalide, ErreurMetier
 from infirmerie.modeles import UNITES_DOSAGE, Conditionnement, Dosage, EtatLot, Medicament
-from infirmerie.ui.base import EcranBase
+from infirmerie.ui.base import EcranBase, ligne_formulaire
 from infirmerie.ui.contexte import Contexte
 from infirmerie.ui.formatage import formater_date, formater_quantite
 
@@ -218,36 +218,57 @@ class FormulaireMedicament(EcranBase):
         """Les champs du médicament, préremplis en modification."""
         m = self.medicament
         conditionnement = None if m is None else m.conditionnement
-        yield Input(m.nom if m else "", placeholder="Nom", id="champ-nom")
-        yield Input(
-            m.forme if m else "", placeholder="Forme (comprimé, sirop...)", id="champ-forme"
+        yield ligne_formulaire("Nom", Input(m.nom if m else "", placeholder="Nom", id="champ-nom"))
+        yield ligne_formulaire(
+            "Forme",
+            Input(m.forme if m else "", placeholder="Forme (comprimé, sirop...)", id="champ-forme"),
         )
-        yield Input(
-            f"{m.dosage.valeur:g}" if m else "", placeholder="Dosage (500)", id="champ-dosage"
+        yield ligne_formulaire(
+            "Dosage",
+            Input(
+                f"{m.dosage.valeur:g}" if m else "", placeholder="Dosage (500)", id="champ-dosage"
+            ),
         )
-        yield Select[str](
-            [(unite, unite) for unite in UNITES_DOSAGE],
-            value=m.dosage.unite if m else "mg",
-            allow_blank=False,
-            id="choix-unite",
+        yield ligne_formulaire(
+            "Unité",
+            Select[str](
+                [(unite, unite) for unite in UNITES_DOSAGE],
+                value=m.dosage.unite if m else "mg",
+                allow_blank=False,
+                id="choix-unite",
+            ),
         )
-        yield Input((m.dosage.par or "") if m else "", placeholder="Par", id="champ-par")
-        yield Input(
-            m.unite_reference if m else "",
-            placeholder="Unité de référence (comprimé)",
-            id="champ-unite-reference",
+        yield ligne_formulaire(
+            "Par", Input((m.dosage.par or "") if m else "", placeholder="Par", id="champ-par")
         )
-        yield Input(
-            conditionnement.nom if conditionnement else "",
-            placeholder="Conditionnement (plaquette), facultatif",
-            id="champ-conditionnement",
+        yield ligne_formulaire(
+            "Unité de référence",
+            Input(
+                m.unite_reference if m else "",
+                placeholder="Unité de référence (comprimé)",
+                id="champ-unite-reference",
+            ),
         )
-        yield Input(
-            str(conditionnement.unites) if conditionnement else "",
-            placeholder="Unités par conditionnement (10)",
-            id="champ-unites",
+        yield ligne_formulaire(
+            "Conditionnement",
+            Input(
+                conditionnement.nom if conditionnement else "",
+                placeholder="Conditionnement (plaquette), facultatif",
+                id="champ-conditionnement",
+            ),
         )
-        yield Input(str(m.seuil_minimal) if m else "0", placeholder="Seuil", id="champ-seuil")
+        yield ligne_formulaire(
+            "Unités par conditionnement",
+            Input(
+                str(conditionnement.unites) if conditionnement else "",
+                placeholder="Unités par conditionnement (10)",
+                id="champ-unites",
+            ),
+        )
+        yield ligne_formulaire(
+            "Seuil minimal",
+            Input(str(m.seuil_minimal) if m else "0", placeholder="Seuil", id="champ-seuil"),
+        )
         yield Button("Enregistrer", variant="primary", id="bouton-enregistrer")
 
     def _valeur(self, identifiant: str) -> str:
