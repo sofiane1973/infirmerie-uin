@@ -1,6 +1,6 @@
 """Import et export de fichiers CSV et JSON.
 
-Les fichiers CSV utilisent le point-virgule et l'encodage utf-8-sig (contrat, section 11.2).
+Les fichiers CSV utilisent le point-virgule et l'encodage utf-8-sig.
 Un import ne s'arrête pas sur une ligne fausse : il la note dans son rapport et continue.
 """
 

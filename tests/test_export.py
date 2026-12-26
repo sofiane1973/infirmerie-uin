@@ -52,7 +52,7 @@ def test_ecrire_liste_vide(tmp_path: Path) -> None:
 
 
 def test_export_stock_csv(tmp_path: Path, registre: Registre, lots_paracetamol: list[Lot]) -> None:
-    """Le stock exporté compte 3 lots, avec l'en-tête exact du contrat."""
+    """Le stock exporté compte 3 lots, avec l'en-tête attendu."""
     chemin = exporter(EtatExport.STOCK, FormatExport.CSV, tmp_path, registre)
     assert chemin.name == "stock_2026-11-26.csv"
     lignes = chemin.read_text(encoding="utf-8-sig").splitlines()

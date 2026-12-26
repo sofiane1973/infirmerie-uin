@@ -243,7 +243,10 @@ class EcranNouvelleConsultation(EcranBase):
         except (ErreurMetier, ValueError) as erreur:
             self.afficher_erreur(erreur)
             return
-        patient = next((p for p in page.patients if p.matricule == matricule), None)
+        patient: Patient | None = None
+        for candidat in page.patients:
+            if candidat.matricule == matricule:
+                patient = candidat
         if patient is None:
             self._patient = None
             self.query_one("#patient-choisi", Static).update(_AUCUN_PATIENT_CHOISI)

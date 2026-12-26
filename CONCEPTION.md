@@ -1,6 +1,6 @@
-# Conception — Infirmerie UIN
+# Conception Infirmerie UIN
 
-Projet intégrateur Python (Bachelor 3, Université Islamique du Niger — Sujet 5 : Santé, l'infirmerie).
+Projet intégrateur Python (Bachelor 3, Université Islamique du Niger, Sujet 5 : Santé, l'infirmerie).
 Binôme Groupe Élégance : **Dan Mouché Sofiane** (`sofiane1973`, Personne A) et **SITA Aicha** (`aichasita-tech`, Personne B).
 
 ## 1. Architecture en couches
@@ -80,7 +80,7 @@ classDiagram
 
 - **Patients** : matricule unique `^[A-Z]{3}-\d{7}$`, préfixe filière ou `PER-`.
 - **Consultations** : patient existant (RG01), 3 issues exclusives, établissement obligatoire pour orientation (RG18).
-- **Stock / péremption** : entiers en unité de référence ; `MM/AAAA` → dernier jour du mois ; périmé si `date_peremption < aujourd_hui` (RG04).
+- **Stock / péremption** : entiers en unité de référence ; `MM/AAAA` donne le dernier jour du mois ; périmé si `date_peremption < aujourd_hui` (RG04).
 - **FEFO / atomicité** : tri `(date_peremption, date_reception, id)`, refus si stock insuffisant (RG03), lots périmés/indisponibles/vides exclus (RG04, RG06), transaction `BEGIN IMMEDIATE`.
 - **Alertes** : `PERIME`, `STOCK`, `DELAI` (30 jours par défaut).
 

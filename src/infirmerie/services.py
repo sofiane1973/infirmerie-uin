@@ -1,7 +1,6 @@
 """Services de l'infirmerie : règles de gestion et transactions.
 
 Chaque service reçoit un ``DepotAbstrait`` et une ``Horloge`` ; aucun n'importe ``sqlite3``.
-
 """
 
 import logging
@@ -404,9 +403,6 @@ def _trier_par_lot(alertes: list[Alerte]) -> list[Alerte]:
 @dataclass(frozen=True)
 class Registre:
     """Tous les services de l'application, construits sur le même dépôt et la même horloge.
-
-    Le champ delivrances (DelivranceService) est ajouté par B dans feat/delivrance
-    (contrat v1.2).
 
     Attributes:
         horloge: Horloge partagée par les services.

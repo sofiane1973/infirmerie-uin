@@ -46,7 +46,7 @@ def _jours(texte: str) -> int:
 
 
 def _creer_parseur() -> argparse.ArgumentParser:
-    """Décrit les cinq options de la commande (contrat, section 13)."""
+    """Décrit les cinq options de la commande."""
     parseur = argparse.ArgumentParser(
         prog="infirmerie-alertes",
         description="Marque les lots périmés et exporte les alertes de stock.",
@@ -174,7 +174,7 @@ def _resumer(alertes: list[Alerte], journal: logging.Logger) -> None:
 
 
 def _ligne(alerte: Alerte) -> Ligne:
-    """Une alerte avec les clés de l'export alertes (contrat, section 11.2)."""
+    """Une alerte avec les clés de l'export des alertes."""
     return {
         "niveau": alerte.niveau.value,
         "medicament": alerte.medicament,
