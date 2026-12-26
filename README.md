@@ -159,8 +159,10 @@ src/infirmerie/
 ```
 
 Les autres dossiers : `tests/` (tests pytest), `scripts/` (génération et chargement des données
-de démonstration), `data/` (fichiers CSV fictifs). La conception (diagramme de classes, schéma de
-la base, choix techniques) est décrite dans [CONCEPTION.md](CONCEPTION.md).
+de démonstration), `data/` (fichiers CSV fictifs), `docs/` (scénario de démonstration). La
+conception (diagramme de classes, schéma de la base, choix techniques) est décrite dans
+[CONCEPTION.md](CONCEPTION.md), et le déroulé de la démonstration dans
+[docs/demonstration.md](docs/demonstration.md).
 
 ## Auteurs
 
