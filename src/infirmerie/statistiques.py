@@ -4,18 +4,13 @@ from collections import Counter
 from pathlib import Path
 
 import matplotlib
+import matplotlib.pyplot as plt
+import pandas as pd
+
+from infirmerie.erreurs import DonneeInvalide
+from infirmerie.modeles import Consultation, IssueConsultation, LigneHistoriqueDelivrance
 
 matplotlib.use("Agg")
-
-import matplotlib.pyplot as plt  # noqa: E402
-import pandas as pd  # noqa: E402
-
-from infirmerie.erreurs import DonneeInvalide  # noqa: E402
-from infirmerie.modeles import (  # noqa: E402
-    Consultation,
-    IssueConsultation,
-    LigneHistoriqueDelivrance,
-)
 
 COLONNES_SEMAINES = ["annee", "semaine", "libelle", "nombre"]
 
