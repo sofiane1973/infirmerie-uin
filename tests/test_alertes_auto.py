@@ -120,6 +120,22 @@ def test_tache_format_csv(base: Path, horloge: HorlogeFixe, tmp_path: Path) -> N
     assert premiere == "niveau;medicament;numero_lot;date_peremption;quantite;message"
 
 
+@pytest.mark.usefixtures("depot")
+def test_tache_sans_alerte_csv_garde_les_en_tetes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, horloge: HorlogeFixe
+) -> None:
+    """Sur une base sans aucune alerte, le fichier CSV contient quand même la ligne d'en-têtes."""
+    monkeypatch.chdir(tmp_path)
+
+    code = executer(["--db", str(tmp_path / "test.db"), "--format", "csv"], horloge)
+
+    assert code == 0
+    fichier = tmp_path / "exports" / "alertes_2026-11-26.csv"
+    assert fichier.read_text(encoding="utf-8-sig").splitlines() == [
+        "niveau;medicament;numero_lot;date_peremption;quantite;message"
+    ]
+
+
 def test_tache_fichier_qui_n_est_pas_une_base(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, horloge: HorlogeFixe
 ) -> None:
