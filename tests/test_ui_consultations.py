@@ -8,6 +8,7 @@ from textual.widgets import Button, DataTable, Input, Static
 from infirmerie.affichage import InfirmerieApp
 from infirmerie.modeles import IssueConsultation, Patient
 from infirmerie.services import Registre
+from infirmerie.ui.ecran_delivrance import EcranIssueMedicament
 from infirmerie.ui.ecrans_consultations import EcranConsultations, EcranNouvelleConsultation
 from infirmerie.ui.ecrans_patients import EcranDossierPatient
 
@@ -170,7 +171,10 @@ def test_touche_c_du_dossier_puis_retour(registre: Registre, patient_amina: Pati
             await pilote.pause()
             assert isinstance(app.screen, EcranNouvelleConsultation)
             assert not app.screen.query_one("#ligne-recherche").display
-            _saisir(app, {"#champ-motif": "Céphalées"})
+            _saisir(app, {"#champ-motif": "Coupure au doigt"})
+            await pilote.click("#issue-premiers-soins")
+            await pilote.pause()
+            _saisir(app, {"#champ-description": "Désinfection et pansement"})
 
             app.screen.query_one("#enregistrer", Button).press()
             await pilote.pause()
@@ -178,5 +182,30 @@ def test_touche_c_du_dossier_puis_retour(registre: Registre, patient_amina: Pati
             assert isinstance(app.screen, EcranDossierPatient)
             assert len(app.screen_stack) == 2
             assert app.screen.query_one("#table-historique", DataTable).row_count == 1
+
+    asyncio.run(scenario())
+
+
+def test_issue_medicament_ouvre_la_delivrance(registre: Registre, patient_amina: Patient) -> None:
+    """Issue Médicament : après l'enregistrement, la délivrance de cette consultation s'ouvre."""
+    patient_id = _id(patient_amina)
+
+    async def scenario() -> None:
+        app = InfirmerieApp(registre, agent="Aïssata Maïga")
+        async with app.run_test(size=TAILLE) as pilote:
+            app.push_screen(EcranDossierPatient(app.contexte, patient_id))
+            await pilote.pause()
+            await pilote.press("c")
+            await pilote.pause()
+            _saisir(app, {"#champ-motif": "Céphalées"})
+
+            app.screen.query_one("#enregistrer", Button).press()
+            await pilote.pause()
+
+            [consultation] = registre.consultations.historique(patient_id)
+            assert consultation.issue == IssueConsultation.MEDICAMENT
+            assert isinstance(app.screen, EcranIssueMedicament)
+            assert app.screen.consultation_id == consultation.id
+            assert len(app.screen_stack) == 3
 
     asyncio.run(scenario())
