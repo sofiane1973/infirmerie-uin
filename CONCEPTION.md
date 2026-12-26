@@ -18,7 +18,7 @@ Le projet adopte une disposition `src/` gérée avec `uv` et des modules plats :
 - `src/infirmerie/alertes_auto.py` : tâche automatique `uv run infirmerie-alertes` (`argparse`, `logging` dans `logs/alertes.log`, codes 0, 1 et 2).
 - `src/infirmerie/affichage.py` et `src/infirmerie/ui/` : interface Textual isolée des règles métier (`EcranDemarrage`, `EcranAccueil`, `EcranPatients`, `EcranConsultations`, `EcranDelivrances`, `EcranIssueMedicament`, `EcranMedicaments`, `EcranImportExport`, `EcranAlertes`, `EcranStatistiques`, `FenetreConfirmation`).
 
-Règle de dépendance : `ui/` et `alertes_auto.py` passent par les services ; les services dépendent de `DepotAbstrait` et `modeles.py` ; seul `main.py` (et `alertes_auto.py`) instancie `DepotSqlite`.
+Règle de dépendance : `ui/` et `alertes_auto.py` passent par les services ; les services dépendent de `DepotAbstrait` et `modeles.py` ; seuls `main.py`, `alertes_auto.py` et `scripts/charger_donnees.py` instancient `DepotSqlite`.
 
 ## 2. Schéma SQLite (9 tables)
 
@@ -38,6 +38,44 @@ erDiagram
 Index : `idx_consultation_patient`, `idx_lot_fefo`. Version : `PRAGMA user_version = 1`.
 Entités : `Patient`, `Consultation`, `PremiersSoins`, `Orientation`, `Medicament`, `Dosage`, `Conditionnement`, `Lot`, `MouvementStock`, `Delivrance`, `LigneDelivrance`, `Alerte`.
 
+
+### Diagramme de classes
+
+```mermaid
+classDiagram
+    class Patient
+    class Consultation
+    class Medicament
+    class Lot
+    class Delivrance
+    class LigneDelivrance
+    class Registre
+    class PatientService
+    class ConsultationService
+    class AlerteService
+    class CatalogueService
+    class DelivranceService
+    class DepotAbstrait
+    class DepotSqlite
+    Patient "1" --> "*" Consultation
+    Consultation "1" --> "*" Delivrance
+    Delivrance "1" --> "*" LigneDelivrance
+    Medicament "1" --> "*" Lot
+    Medicament "1" --> "*" LigneDelivrance
+    Lot "1" --> "*" LigneDelivrance
+    Registre --> PatientService
+    Registre --> ConsultationService
+    Registre --> AlerteService
+    Registre --> CatalogueService
+    Registre --> DelivranceService
+    PatientService --> DepotAbstrait
+    ConsultationService --> DepotAbstrait
+    AlerteService --> DepotAbstrait
+    CatalogueService --> DepotAbstrait
+    DelivranceService --> DepotAbstrait
+    DepotSqlite --|> DepotAbstrait
+```
+
 ## 3. Règles clés
 
 - **Patients** : matricule unique `^[A-Z]{3}-\d{7}$`, préfixe filière ou `PER-`.
@@ -48,5 +86,6 @@ Entités : `Patient`, `Consultation`, `PremiersSoins`, `Orientation`, `Medicamen
 
 ## 4. Choix techniques et écarts
 
+- **Choix de Textual** : bibliothèque hors liste de base, retenue pour offrir une interface terminal claire et isolée des règles métier dans `src/infirmerie/ui/`, avec l'accord de l'enseignant.
 - Pile : Python `>=3.14`, `uv`, `textual>=8.2.8`, `pandas>=3.1.2`, `matplotlib>=3.11.2`, `ruff` (Google, ligne 100), `mypy --strict`, `pytest`.
 - Modules plats conformes au plan de développement ; `pandas-stubs` et `pytest-cov` absents de `pyproject.toml` ; bonus (authentification, inventaire, corrections, quarantaine/retrait, signalements) hors périmètre livré.
