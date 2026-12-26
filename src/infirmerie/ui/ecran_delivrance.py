@@ -9,11 +9,11 @@ from textual.widgets import Button, DataTable, Input, Label, Select
 
 from infirmerie.erreurs import DonneeInvalide, ErreurMetier
 from infirmerie.modeles import Allocation, DemandeDelivrance
-from infirmerie.ui.base import EcranBase
+from infirmerie.ui.base import EcranBase, ligne_formulaire
 from infirmerie.ui.confirmation import FenetreConfirmation
 from infirmerie.ui.contexte import Contexte
 from infirmerie.ui.ecrans_stock import lire_entier, quantite_du_medicament
-from infirmerie.ui.formatage import formater_date, formater_date_heure, lire_date
+from infirmerie.ui.formatage import formater_date, formater_date_heure, formater_quantite, lire_date
 
 
 class EcranIssueMedicament(EcranBase):
@@ -112,7 +112,12 @@ class EcranIssueMedicament(EcranBase):
         self.notify("Délivrance enregistrée.")
         from infirmerie.ui.ecrans_patients import EcranDossierPatient
 
-        self.app.switch_screen(EcranDossierPatient(self.contexte, patient_id))
+        pile = self.app.screen_stack
+        dessous = pile[-2] if len(pile) > 1 else None
+        if isinstance(dessous, EcranDossierPatient) and dessous.patient_id == patient_id:
+            self.app.pop_screen()
+        else:
+            self.app.switch_screen(EcranDossierPatient(self.contexte, patient_id))
 
 
 class EcranDelivrances(EcranBase):
@@ -123,8 +128,10 @@ class EcranDelivrances(EcranBase):
     def composer_contenu(self) -> ComposeResult:
         """Deux dates, un bouton et le tableau de l'historique."""
         aujourd_hui = self.contexte.registre.horloge.aujourd_hui()
-        yield Input(formater_date(aujourd_hui - timedelta(days=30)), id="champ-debut")
-        yield Input(formater_date(aujourd_hui), id="champ-fin")
+        yield ligne_formulaire(
+            "Du", Input(formater_date(aujourd_hui - timedelta(days=30)), id="champ-debut")
+        )
+        yield ligne_formulaire("Au", Input(formater_date(aujourd_hui), id="champ-fin"))
         yield Button("Afficher", id="bouton-afficher")
         yield DataTable(id="table-delivrances")
 
@@ -157,5 +164,5 @@ class EcranDelivrances(EcranBase):
                 ligne.matricule,
                 f"{ligne.libelle_medicament} {ligne.dosage}",
                 ligne.numero_lot,
-                f"{ligne.quantite} {ligne.unite}",
+                formater_quantite(ligne.quantite, ligne.unite, None),
             )
