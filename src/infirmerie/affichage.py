@@ -19,8 +19,11 @@ from infirmerie.services import JOURS_ALERTE_DEFAUT, Registre
 from infirmerie.ui.base import ENTREES_MENU, EcranBase
 from infirmerie.ui.contexte import Contexte
 from infirmerie.ui.ecran_delivrance import EcranDelivrances
+from infirmerie.ui.ecrans_alertes import EcranAlertes
 from infirmerie.ui.ecrans_consultations import EcranConsultations
+from infirmerie.ui.ecrans_import_export import EcranImportExport
 from infirmerie.ui.ecrans_patients import EcranPatients
+from infirmerie.ui.ecrans_statistiques import EcranStatistiques
 from infirmerie.ui.ecrans_stock import EcranMedicaments
 
 _AIDE: Final = "F1 : aide · Échap : retour · Ctrl+Q : quitter · Entrée : ouvrir l'entrée du menu"
@@ -128,9 +131,9 @@ ECRANS_DU_MENU: Final[tuple[type[EcranBase], ...]] = (
     EcranConsultations,  # 3 Consultations (A)
     EcranDelivrances,  # 4 Délivrances (B)
     EcranMedicaments,  # 5 Médicaments (B)
-    EcranAVenir,  # 6 Import / export : EcranImportExport (B)
-    EcranAVenir,  # 7 Alertes : EcranAlertes (B)
-    EcranAVenir,  # 8 Statistiques : EcranStatistiques (B)
+    EcranImportExport,  # 6 Import / export (B)
+    EcranAlertes,  # 7 Alertes (B)
+    EcranStatistiques,  # 8 Statistiques (B)
 )
 
 
