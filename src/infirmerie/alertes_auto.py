@@ -17,7 +17,7 @@ from typing import Final
 
 from infirmerie.erreurs import ErreurMetier
 from infirmerie.horloge import Horloge, HorlogeSysteme
-from infirmerie.import_export import FormatExport, Ligne, ecrire_lignes
+from infirmerie.import_export import EN_TETES_EXPORT_ALERTES, FormatExport, Ligne, ecrire_lignes
 from infirmerie.modeles import Alerte, NiveauAlerte
 from infirmerie.services import JOURS_ALERTE_DEFAUT, AlerteService
 from infirmerie.stockage import DepotSqlite
@@ -146,7 +146,8 @@ def _verifier(options: argparse.Namespace, horloge: Horloge, journal: logging.Lo
         _resumer(alertes, journal)
         format_fichier = FormatExport(options.format)
         sortie = options.sortie or _sortie_par_defaut(horloge, format_fichier)
-        chemin = ecrire_lignes([_ligne(alerte) for alerte in alertes], sortie, format_fichier)
+        lignes = [_ligne(alerte) for alerte in alertes]
+        chemin = ecrire_lignes(lignes, sortie, format_fichier, en_tetes=EN_TETES_EXPORT_ALERTES)
         journal.info("Fichier écrit : %s", chemin)
         return 0
     except (ErreurMetier, sqlite3.Error, OSError) as erreur:
