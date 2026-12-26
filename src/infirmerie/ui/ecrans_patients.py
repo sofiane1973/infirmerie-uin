@@ -10,12 +10,10 @@ from rich.text import Text
 from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
 from textual.containers import Horizontal, VerticalScroll
-from textual.widget import Widget
 from textual.widgets import (
     Button,
     DataTable,
     Input,
-    Label,
     RadioButton,
     RadioSet,
     Select,
@@ -32,7 +30,7 @@ from infirmerie.modeles import (
     StatutPatient,
     code_filiere,
 )
-from infirmerie.ui.base import EcranBase
+from infirmerie.ui.base import EcranBase, ligne_formulaire
 from infirmerie.ui.contexte import Contexte
 from infirmerie.ui.formatage import formater_date, formater_date_heure, libelle_issue
 
@@ -165,21 +163,27 @@ class FormulairePatient(EcranBase):
             with RadioSet(id="choix-categorie"):
                 yield RadioButton("Étudiant", value=etudiant, id="categorie-etudiant")
                 yield RadioButton("Personnel", value=not etudiant, id="categorie-personnel")
-            yield _ligne("Matricule", self._champ("champ-matricule", "matricule"))
+            yield ligne_formulaire("Matricule", self._champ("champ-matricule", "matricule"))
             yield Static("", id="aide-matricule", markup=False)
-            yield _ligne("Nom", self._champ("champ-nom", "nom"))
-            yield _ligne("Prénom", self._champ("champ-prenom", "prenom"))
-            yield _ligne("Filière", self._champ("champ-filiere", "filiere"), "ligne-filiere")
+            yield ligne_formulaire("Nom", self._champ("champ-nom", "nom"))
+            yield ligne_formulaire("Prénom", self._champ("champ-prenom", "prenom"))
+            yield ligne_formulaire(
+                "Filière", self._champ("champ-filiere", "filiere"), "ligne-filiere"
+            )
             choix_niveau: Select[str] = Select(
                 [(n, n) for n in NIVEAUX], prompt="Niveau", value=niveau, id="choix-niveau"
             )
-            yield _ligne("Niveau", choix_niveau, "ligne-niveau")
-            yield _ligne("Fonction", self._champ("champ-fonction", "fonction"), "ligne-fonction")
-            yield _ligne("Téléphone", self._champ("champ-telephone", "telephone"))
-            yield _ligne(
+            yield ligne_formulaire("Niveau", choix_niveau, "ligne-niveau")
+            yield ligne_formulaire(
+                "Fonction", self._champ("champ-fonction", "fonction"), "ligne-fonction"
+            )
+            yield ligne_formulaire("Téléphone", self._champ("champ-telephone", "telephone"))
+            yield ligne_formulaire(
                 "Contact d'urgence", self._champ("champ-contact-urgence", "contact_urgence")
             )
-            yield _ligne("Informations", self._champ("champ-informations", "informations"))
+            yield ligne_formulaire(
+                "Informations", self._champ("champ-informations", "informations")
+            )
             yield Horizontal(
                 Button("Enregistrer", id="enregistrer", variant="primary"),
                 Button("Annuler", id="annuler"),
@@ -301,6 +305,11 @@ class EcranDossierPatient(EcranBase):
         self._patient_id = patient_id
         self._patient: Patient | None = None
 
+    @property
+    def patient_id(self) -> int:
+        """Id du patient dont le dossier est ouvert."""
+        return self._patient_id
+
     def composer_contenu(self) -> ComposeResult:
         """Place l'identité, la synthèse et le tableau de l'historique."""
         yield Static("", id="identite", markup=False)
@@ -347,8 +356,11 @@ class EcranDossierPatient(EcranBase):
             self.app.push_screen(FormulairePatient(self.contexte, self._patient))
 
     def action_consultation(self) -> None:
-        """La nouvelle consultation arrive avec l'écran Consultations (feat/ui-consultations)."""
-        self.notify("La saisie d'une consultation sera disponible prochainement.")
+        """Ouvre une nouvelle consultation pour ce patient."""
+        # Import local : ecrans_consultations importe déjà ce module (import circulaire).
+        from infirmerie.ui.ecrans_consultations import EcranNouvelleConsultation
+
+        self.app.push_screen(EcranNouvelleConsultation(self.contexte, self._patient_id))
 
 
 def _identite(patient: Patient) -> str:
@@ -371,11 +383,6 @@ def _synthese(consultations: list[Consultation]) -> str:
     libelle = "consultation" if nombre == 1 else "consultations"
     derniere = formater_date(consultations[0].date_heure.date())
     return f"{nombre} {libelle} · dernière le {derniere}"
-
-
-def _ligne(libelle: str, champ: Widget, identifiant: str | None = None) -> Horizontal:
-    """Une ligne du formulaire : le libellé à gauche, le champ à droite."""
-    return Horizontal(Label(libelle), champ, id=identifiant, classes="ligne")
 
 
 def _cellules(patient: Patient) -> tuple[Text, ...]:

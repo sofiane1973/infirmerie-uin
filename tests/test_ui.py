@@ -2,14 +2,17 @@
 
 import asyncio
 from datetime import date, datetime
+from typing import ClassVar
 
 import pytest
-from textual.widgets import Input, ListView, Static
+from textual.app import ComposeResult
+from textual.widgets import Button, Input, ListView, Static
 
 from infirmerie.affichage import EcranAccueil, EcranAlertes, EcranDemarrage, InfirmerieApp
 from infirmerie.erreurs import DonneeInvalide
 from infirmerie.modeles import IssueConsultation
 from infirmerie.services import Registre
+from infirmerie.ui.base import EcranBase
 from infirmerie.ui.formatage import formater_date, formater_date_heure, libelle_issue, lire_date
 
 
@@ -78,6 +81,42 @@ def test_echap_revient_a_l_accueil(registre: Registre) -> None:
             await pilote.press("escape")
             await pilote.pause()
             assert isinstance(app.screen, EcranAccueil)
+
+    asyncio.run(scenario())
+
+
+class _EcranLong(EcranBase):
+    """Écran d'essai dont le contenu dépasse la hauteur de la fenêtre."""
+
+    TITRE: ClassVar[str] = "Essai"
+
+    def composer_contenu(self) -> ComposeResult:
+        """Douze champs puis un bouton, sans conteneur défilant propre à l'écran."""
+        for numero in range(12):
+            yield Input(id=f"champ-{numero}")
+        yield Button("Enregistrer", id="enregistrer")
+
+
+def test_contenu_plus_haut_que_la_fenetre_defile(registre: Registre) -> None:
+    """En 80×24, Tab fait défiler le contenu jusqu'au dernier bouton, qui devient visible."""
+
+    async def scenario() -> None:
+        app = InfirmerieApp(registre, agent="Aïssata Maïga")
+        async with app.run_test(size=(80, 24)) as pilote:
+            await pilote.pause()
+            await app.push_screen(_EcranLong(app.contexte))
+            await pilote.pause()
+            contenu = app.screen.query_one("#contenu")
+            bouton = app.screen.query_one("#enregistrer", Button)
+            assert not contenu.region.contains_region(bouton.region)
+            for _ in range(20):
+                if app.focused is bouton:
+                    break
+                await pilote.press("tab")
+            await pilote.pause()
+            await pilote.pause()
+            assert app.focused is bouton
+            assert contenu.region.contains_region(bouton.region)
 
     asyncio.run(scenario())
 

@@ -20,6 +20,7 @@ from infirmerie.ui.base import ENTREES_MENU, EcranBase
 from infirmerie.ui.contexte import Contexte
 from infirmerie.ui.ecran_delivrance import EcranDelivrances
 from infirmerie.ui.ecrans_alertes import EcranAlertes
+from infirmerie.ui.ecrans_consultations import EcranConsultations
 from infirmerie.ui.ecrans_import_export import EcranImportExport
 from infirmerie.ui.ecrans_patients import EcranPatients
 from infirmerie.ui.ecrans_statistiques import EcranStatistiques
@@ -127,7 +128,7 @@ class EcranAVenir(EcranBase):
 ECRANS_DU_MENU: Final[tuple[type[EcranBase], ...]] = (
     EcranAccueil,  # 1 Accueil (A)
     EcranPatients,  # 2 Patients (A)
-    EcranAVenir,  # 3 Consultations : EcranConsultations (A, feat/ui-consultations)
+    EcranConsultations,  # 3 Consultations (A)
     EcranDelivrances,  # 4 Délivrances (B)
     EcranMedicaments,  # 5 Médicaments (B)
     EcranImportExport,  # 6 Import / export (B)
