@@ -1,8 +1,4 @@
-"""Application Textual de l'infirmerie : démarrage, accueil, menu et écrans en attente.
-
-Seule modification permise à B dans ce fichier : remplacer ``EcranAVenir`` par ses écrans
-dans ``ECRANS_DU_MENU``.
-"""
+"""Application Textual de l'infirmerie : démarrage, accueil et menu."""
 
 from collections import Counter
 from typing import ClassVar, Final
@@ -16,7 +12,7 @@ from textual.widgets import Button, Input, Label, Static
 from infirmerie.erreurs import ErreurMetier
 from infirmerie.modeles import Alerte, NiveauAlerte
 from infirmerie.services import JOURS_ALERTE_DEFAUT, Registre
-from infirmerie.ui.base import ENTREES_MENU, EcranBase
+from infirmerie.ui.base import EcranBase
 from infirmerie.ui.contexte import Contexte
 from infirmerie.ui.ecran_delivrance import EcranDelivrances
 from infirmerie.ui.ecrans_alertes import EcranAlertes
@@ -107,33 +103,15 @@ def _resume(nb_consultations: int, alertes: list[Alerte]) -> str:
     )
 
 
-class EcranAVenir(EcranBase):
-    """Écran placé dans le menu tant que le vrai écran n'est pas écrit."""
-
-    def __init__(self, contexte: Contexte, titre: str = "") -> None:
-        """Garde le contexte et le titre de l'entrée du menu.
-
-        Args:
-            contexte: Services et agent connecté.
-            titre: Libellé de l'entrée du menu, affiché dans le bandeau.
-        """
-        super().__init__(contexte)
-        self.titre = titre
-
-    def composer_contenu(self) -> ComposeResult:
-        """Annonce que l'écran arrive bientôt."""
-        yield Static("Cet écran sera disponible prochainement.", markup=False)
-
-
 ECRANS_DU_MENU: Final[tuple[type[EcranBase], ...]] = (
-    EcranAccueil,  # 1 Accueil (A)
-    EcranPatients,  # 2 Patients (A)
-    EcranConsultations,  # 3 Consultations (A)
-    EcranDelivrances,  # 4 Délivrances (B)
-    EcranMedicaments,  # 5 Médicaments (B)
-    EcranImportExport,  # 6 Import / export (B)
-    EcranAlertes,  # 7 Alertes (B)
-    EcranStatistiques,  # 8 Statistiques (B)
+    EcranAccueil,
+    EcranPatients,
+    EcranConsultations,
+    EcranDelivrances,
+    EcranMedicaments,
+    EcranImportExport,
+    EcranAlertes,
+    EcranStatistiques,
 )
 
 
@@ -182,11 +160,7 @@ class InfirmerieApp(App[None]):
             if len(self.screen_stack) > 1:
                 self.pop_screen()
             return
-        classe = ECRANS_DU_MENU[numero - 1]
-        if classe is EcranAVenir:
-            ecran: EcranBase = EcranAVenir(self.contexte, ENTREES_MENU[numero - 1])
-        else:
-            ecran = classe(self.contexte)
+        ecran = ECRANS_DU_MENU[numero - 1](self.contexte)
         if len(self.screen_stack) > 1:
             self.switch_screen(ecran)
         else:
