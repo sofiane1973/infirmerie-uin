@@ -405,9 +405,6 @@ def _trier_par_lot(alertes: list[Alerte]) -> list[Alerte]:
 class Registre:
     """Tous les services de l'application, construits sur le même dépôt et la même horloge.
 
-    Le champ delivrances (DelivranceService) est ajouté par B dans feat/delivrance
-    (contrat v1.2).
-
     Attributes:
         horloge: Horloge partagée par les services.
         patients: Service des patients.

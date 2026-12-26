@@ -136,7 +136,7 @@ src/infirmerie/
 ├── main.py              point d'entrée : ouvre la base et lance l'interface (uv run infirmerie)
 ├── erreurs.py           erreurs métier (ErreurMetier et ses sous-classes)
 ├── horloge.py           horloge injectable : date du jour réelle ou fixe dans les tests
-├── modeles.py           entités et règles de validation (patient, consultation, médicament, lot…)
+├── modeles.py           entités et règles de validation (patient, consultation, médicament, lot)
 ├── stockage.py          dépôt SQLite : schéma, requêtes paramétrées, transactions
 ├── services.py          règles de gestion : patients, consultations, catalogue, FEFO, alertes
 ├── import_export.py     import CSV tolérant aux erreurs, export CSV et JSON

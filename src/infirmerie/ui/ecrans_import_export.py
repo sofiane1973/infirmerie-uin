@@ -120,7 +120,7 @@ class EcranImportExport(EcranBase):
     def _afficher_rapport(self, rapport: RapportImport) -> None:
         """Affiche le bilan chiffré et les éventuelles lignes rejetées."""
         resume = (
-            f"{rapport.fichier} — Lues : {rapport.lues} · "
+            f"Fichier : {rapport.fichier} · Lues : {rapport.lues} · "
             f"Importées : {rapport.importees} · Rejetées : {len(rapport.rejets)}"
         )
         self.query_one("#rapport-import", Static).update(resume)

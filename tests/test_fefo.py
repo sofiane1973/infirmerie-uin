@@ -12,7 +12,7 @@ AUJOURD_HUI = date(2026, 11, 26)
 
 
 def _lots() -> list[Lot]:
-    """Les trois lots de paracétamol du contrat, dans le désordre."""
+    """Les trois lots de paracétamol des exemples, dans le désordre."""
     return [
         Lot(1, "PARA-25B", 40, date(2026, 11, 2), date(2027, 9, 30), 40, id=3),
         Lot(1, "PARA-24X", 100, date(2026, 1, 15), date(2026, 10, 31), 10, id=1),

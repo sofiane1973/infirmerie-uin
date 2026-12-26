@@ -19,7 +19,7 @@ def test_ecrire_lignes_csv_vide_avec_en_tetes(tmp_path: Path) -> None:
 
 
 def test_exporter_stock_vide_ecrit_en_tetes(registre: Registre, tmp_path: Path) -> None:
-    """Sur une base vide, exporter le stock CSV écrit les en-têtes du contrat."""
+    """Sur une base vide, exporter le stock CSV écrit quand même les en-têtes."""
     chemin = exporter(EtatExport.STOCK, FormatExport.CSV, tmp_path, registre)
     attendu = ";".join(EN_TETES_EXPORT_STOCK)
     assert chemin.read_text(encoding="utf-8-sig").strip() == attendu

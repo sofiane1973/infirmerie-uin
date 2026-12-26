@@ -43,7 +43,7 @@ PERSONNEL = (
     ("PER-2205390", "Abdou", "Seyni", "Agent d'entretien"),
 )
 INFORMATIONS = ("", "", "", "Allergie à la pénicilline", "Asthme", "Drépanocytose")
-# Matricules réservés aux exemples du contrat et au fichier d'erreurs : jamais tirés au sort.
+# Matricules déjà utilisés dans les exemples et dans le fichier d'erreurs : on ne les tire pas.
 RESERVES = {"2304096", "2405023", "2304099", "2203345", "2304150"}
 
 MEDICAMENTS = (
@@ -93,7 +93,7 @@ PATIENTS_AVEC_ERREURS = (
 
 
 def ecrire(nom: str, en_tetes: Sequence[str], lignes: Iterable[Sequence[str]]) -> None:
-    """Écrit un fichier CSV de data/ : point-virgule et utf-8-sig (contrat, section 11.2)."""
+    """Écrit un fichier CSV de data/ avec le point-virgule et l'encodage utf-8-sig."""
     with (DOSSIER / nom).open("w", encoding="utf-8-sig", newline="") as fichier:
         ecrivain = csv.writer(fichier, delimiter=";")
         ecrivain.writerow(en_tetes)
